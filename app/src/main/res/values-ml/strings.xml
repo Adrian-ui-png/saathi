@@ -285,4 +285,53 @@
     <string name="home_help_sent_time">സഹായ അഭ്യർത്ഥന അയച്ചു (%1$s)</string>
     <string name="family_checkin_history">ദൈനംദിന ചെക്ക്-ഇൻ ചരിത്രം</string>
     <string name="family_alert_tap_resolve">പരിഹരിച്ചതായി രേഖപ്പെടുത്താൻ ടാപ്പ് ചെയ്യുക</string>
+
+    <!-- Saathi Companion (ElevenLabs AI Voice Assistant) -->
+    <string name="companion_title">സാഥി കൂട്ടുകാരൻ</string>
+    <string name="companion_state_idle">നമസ്കാരം! ഇന്ന് ഞാൻ നിങ്ങളെ എങ്ങനെ സഹായിക്കാം?</string>
+    <string name="companion_state_connecting">സാഥിയുമായി ബന്ധിപ്പിക്കുന്നു…</string>
+    <string name="companion_state_listening">ഞാൻ കേൾക്കുകയാണ്...</string>
+    <string name="companion_state_processing">ഞാൻ അത് പരിശോധിക്കട്ടെ.</string>
+    <string name="companion_state_speaking">സാഥി മറുപടി പറയുന്നു...</string>
+    <string name="companion_state_error">കണക്ഷൻ പ്രശ്നം. ദയവായി വീണ്ടും ശ്രമിക്കുക.</string>
+    <string name="companion_badge_ready">തയ്യാർ</string>
+    <string name="companion_badge_connecting">ബന്ധിപ്പിക്കുന്നു</string>
+    <string name="companion_badge_listening">കേൾക്കുന്നു</string>
+    <string name="companion_badge_thinking">പരിശോധിക്കുന്നു</string>
+    <string name="companion_badge_speaking">സംസാരിക്കുന്നു</string>
+    <string name="companion_badge_offline">ശ്രദ്ധിക്കുക</string>
+    <string name="companion_start_talking">സംസാരിക്കുക</string>
+    <string name="companion_stop">നിർത്തുക</string>
+    <string name="companion_mute">മ്യൂട്ട്</string>
+    <string name="companion_unmute">അൺമ്യൂട്ട്</string>
+    <string name="companion_type_placeholder">ആവശ്യമെങ്കിൽ ഇവിടെ ടൈപ്പ് ചെയ്യാം…</string>
+    <string name="companion_send">അയക്കുക</string>
+    <string name="companion_setup_title">ElevenLabs ഏജന്റ് സജ്ജീകരണം</string>
+    <string name="companion_setup_hint">നിങ്ങളുടെ ElevenLabs Agent ID നൽകുക. ഓഫ്‌ലൈൻ ടെക്സ്റ്റ് മോഡ് എപ്പോൾ വേണമെങ്കിലും പ്രവർത്തിക്കും.</string>
+    <string name="companion_sos_prompt">അടിയന്തര സഹായം വേണോ? SOS തുറക്കാൻ ടാപ്പ് ചെയ്യുക</string>
+    <string name="companion_confirm_call_prompt">%1$s (%2$s)-നെ ഇപ്പോൾ വിളിക്കണോ?</string>
+    <string name="companion_call_now">ഇപ്പോൾ വിളിക്കുക</string>
+
+    <!-- Health & Wellbeing Module -->
+    <string name="home_wellbeing_card">ആരോഗ്യവും സന്തോഷവും</string>
+    <string name="home_wellbeing_subtitle">മരുന്നുകൾ, വെള്ളം, വിശ്രമം</string>
+    <string name="wellbeing_title">ആരോഗ്യവും സന്തോഷവും</string>
+    <string name="wellbeing_medications">ഇന്നത്തെ മരുന്നുകൾ</string>
+    <string name="wellbeing_add_medicine">മരുന്ന് ചേർക്കുക</string>
+    <string name="wellbeing_taken">കഴിച്ചു</string>
+    <string name="wellbeing_mark_taken">കഴിച്ചതായി രേഖപ്പെടുത്തുക</string>
+    <string name="wellbeing_water_title">വെള്ളം കുടിച്ചത്</string>
+    <string name="wellbeing_water_count">%1$d / %2$d ഗ്ലാസ്</string>
+    <string name="wellbeing_tap_add_glass">1 ഗ്ലാസ് ചേർക്കാൻ ടാപ്പ് ചെയ്യുക</string>
+    <string name="wellbeing_breathing_title">ശ്വസന വ്യായാമം</string>
+    <string name="wellbeing_meditation_title">ധ്യാനം</string>
+    <string name="wellbeing_minutes_today">ഇന്ന് %1$d മിനിറ്റ്</string>
+    <string name="wellbeing_start_guided">തുടങ്ങാൻ ടാപ്പ് ചെയ്യുക</string>
+    <string name="wellbeing_start">തുടങ്ങുക</string>
+    <string name="wellbeing_finish_session">പൂർത്തിയാക്കുക</string>
+    <string name="wellbeing_mood_title">ഇന്ന് എങ്ങനെയുണ്ട്?</string>
+    <string name="wellbeing_sleep_title">ഇന്നലത്തെ ഉറക്കം</string>
+    <string name="wellbeing_reminders_title">ഓർമ്മപ്പെടുത്തലുകൾ</string>
+    <string name="wellbeing_add_reminder">ഓർമ്മപ്പെടുത്തൽ ചേർക്കുക</string>
+    <string name="wellbeing_no_reminders">ഇതുവരെ ഓർമ്മപ്പെടുത്തലുകളൊന്നുമില്ല.</string>
 </resources>

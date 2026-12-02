@@ -21,6 +21,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.saathi.app.R
+import com.saathi.app.ai.AssistantViewModel
+import com.saathi.app.ai.SaathiCompanionScreen
 import com.saathi.app.i18n.SaathiLocaleProvider
 import com.saathi.app.i18n.withLanguage
 import com.saathi.app.launcher.LauncherHelper
@@ -28,6 +30,7 @@ import com.saathi.app.model.ElderlyTextSize
 import com.saathi.app.model.SeniorTab
 import com.saathi.app.model.UserRole
 import com.saathi.app.state.SaathiViewModel
+import com.saathi.app.wellbeing.WellbeingScreen
 import com.saathi.app.ui.screens.CloseContactsScreen
 import com.saathi.app.ui.screens.DigitalGuardScreen
 import com.saathi.app.ui.screens.ElderlyHomeScreen
@@ -48,6 +51,8 @@ object SaathiRoutes {
     const val CLOSE_CONTACTS = "close_contacts"
     const val MY_APPS = "my_apps"
     const val DIGITAL_GUARD = "digital_guard"
+    const val COMPANION = "saathi_companion"
+    const val WELLBEING = "wellbeing"
     const val SOS = "sos"
 
     fun loginRoute(role: UserRole): String = "login/${role.name}"
@@ -65,6 +70,25 @@ fun SaathiNavGraph(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by saathiViewModel.uiState.collectAsState()
+    val assistantViewModel: AssistantViewModel = viewModel(
+        factory = AssistantViewModel.factory(context.applicationContext, saathiViewModel)
+    )
+    val assistantState by assistantViewModel.uiState.collectAsState()
+
+    LaunchedEffect(context, navController, saathiViewModel) {
+        assistantViewModel.bindNavigationActions(
+            onDialPhone = { contact ->
+                val opened = LauncherHelper.dialPhoneNumber(context, contact.phone)
+                if (!opened) {
+                    saathiViewModel.showStatusBanner("Unable to dial ${contact.name} (${contact.phone}).")
+                }
+            },
+            onNavigateToContacts = { navController.navigate(SaathiRoutes.CLOSE_CONTACTS) },
+            onNavigateToWellbeing = { navController.navigate(SaathiRoutes.WELLBEING) },
+            onNavigateToDigitalGuard = { navController.navigate(SaathiRoutes.DIGITAL_GUARD) },
+            onNavigateToSos = { navController.navigate(SaathiRoutes.SOS) }
+        )
+    }
 
     val defaultLauncherPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -211,6 +235,8 @@ fun SaathiNavGraph(
                         onOpenCloseContacts = { navController.navigate(SaathiRoutes.CLOSE_CONTACTS) },
                         onOpenMyApps = { navController.navigate(SaathiRoutes.MY_APPS) },
                         onOpenDigitalGuard = { navController.navigate(SaathiRoutes.DIGITAL_GUARD) },
+                        onOpenCompanion = { navController.navigate(SaathiRoutes.COMPANION) },
+                        onOpenWellbeing = { navController.navigate(SaathiRoutes.WELLBEING) },
                         onDailyCheckIn = {
                             saathiViewModel.completeDailyCheckIn(
                                 localizedCtx.getString(R.string.home_checkin_snackbar)
@@ -382,6 +408,51 @@ fun SaathiNavGraph(
                             }
                             navController.popBackStack()
                         },
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+
+                composable(SaathiRoutes.COMPANION) {
+                    SaathiCompanionScreen(
+                        state = assistantState,
+                        onStartVoice = { assistantViewModel.startVoiceConversation(textOnly = false) },
+                        onMicPermissionResult = assistantViewModel::onMicPermissionResult,
+                        onStopVoice = assistantViewModel::stopConversation,
+                        onToggleMute = assistantViewModel::toggleMute,
+                        onSendTextFallback = assistantViewModel::sendTextFallbackMessage,
+                        onSaveAgentId = assistantViewModel::saveAgentId,
+                        onConfirmCall = assistantViewModel::confirmPendingCall,
+                        onDismissCall = assistantViewModel::dismissPendingCall,
+                        onOpenSos = {
+                            assistantViewModel.dismissSosBanner()
+                            navController.navigate(SaathiRoutes.SOS)
+                        },
+                        onBackClick = {
+                            assistantViewModel.stopConversation()
+                            navController.popBackStack()
+                        }
+                    )
+                }
+
+                composable(SaathiRoutes.WELLBEING) {
+                    WellbeingScreen(
+                        state = uiState.wellbeing,
+                        onMarkMedicationTaken = { medId -> saathiViewModel.markMedicationTaken(medId) },
+                        onAddMedication = { name, dosage, timeSlot ->
+                            saathiViewModel.addMedication(name = name, dosage = dosage, timeSlotLabel = timeSlot)
+                        },
+                        onAddReminder = { title, timeLabel ->
+                            saathiViewModel.addReminder(title = title, timeLabel = timeLabel)
+                        },
+                        onCancelReminder = { remId ->
+                            saathiViewModel.updateOrCancelReminder(reminderIdOrTitle = remId, cancel = true)
+                        },
+                        onRecordMood = { mood -> saathiViewModel.recordMood(mood) },
+                        onRecordSleep = { quality, hrs -> saathiViewModel.recordSleep(quality, hrs) },
+                        onDrinkWater = { saathiViewModel.incrementWaterIntake(1) },
+                        onStartExercise = saathiViewModel::startWellbeingExercise,
+                        onCompleteExercise = saathiViewModel::completeWellbeingExercise,
+                        onDismissExercise = saathiViewModel::dismissWellbeingExercise,
                         onBackClick = { navController.popBackStack() }
                     )
                 }

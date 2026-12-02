@@ -285,4 +285,53 @@
     <string name="home_help_sent_time">सहायता अनुरोध भेजा गया (%1$s)</string>
     <string name="family_checkin_history">दैनिक चेक-इन इतिहास</string>
     <string name="family_alert_tap_resolve">सुलझा हुआ चिह्नित करने के लिए टैप करें</string>
+
+    <!-- Saathi Companion (ElevenLabs AI Voice Assistant) -->
+    <string name="companion_title">साथी कंपैनियन</string>
+    <string name="companion_state_idle">नमस्ते! आज मैं आपकी क्या मदद कर सकता हूँ?</string>
+    <string name="companion_state_connecting">साथी से जुड़ रहे हैं…</string>
+    <string name="companion_state_listening">मैं सुन रहा हूँ...</string>
+    <string name="companion_state_processing">मैं अभी जांच कर रहा हूँ।</string>
+    <string name="companion_state_speaking">साथी जवाब दे रहा है...</string>
+    <string name="companion_state_error">कनेक्शन समस्या। कृपया फिर से प्रयास करें।</string>
+    <string name="companion_badge_ready">तैयार</string>
+    <string name="companion_badge_connecting">जुड़ रहा है</string>
+    <string name="companion_badge_listening">सुन रहा है</string>
+    <string name="companion_badge_thinking">जांच रहा है</string>
+    <string name="companion_badge_speaking">बोल रहा है</string>
+    <string name="companion_badge_offline">ध्यान दें</string>
+    <string name="companion_start_talking">बात शुरू करें</string>
+    <string name="companion_stop">रोकें</string>
+    <string name="companion_mute">म्यूट</string>
+    <string name="companion_unmute">अनम्यूट</string>
+    <string name="companion_type_placeholder">यदि चाहें तो संदेश लिखें…</string>
+    <string name="companion_send">भेजें</string>
+    <string name="companion_setup_title">ElevenLabs एजेंट सेटअप</string>
+    <string name="companion_setup_hint">अपना पब्लिक ElevenLabs Agent ID दर्ज करें। टेक्स्ट मोड हमेशा काम करता है।</string>
+    <string name="companion_sos_prompt">तुरंत आपातकालीन मदद चाहिए? SOS खोलने के लिए टैप करें</string>
+    <string name="companion_confirm_call_prompt">क्या अभी %1$s (%2$s) को कॉल करें?</string>
+    <string name="companion_call_now">अभी कॉल करें</string>
+
+    <!-- Health & Wellbeing Module -->
+    <string name="home_wellbeing_card">स्वास्थ्य और देखभाल</string>
+    <string name="home_wellbeing_subtitle">दवाइयाँ, पानी, मूड और आराम</string>
+    <string name="wellbeing_title">स्वास्थ्य और देखभाल</string>
+    <string name="wellbeing_medications">आज की दवाइयाँ</string>
+    <string name="wellbeing_add_medicine">दवा जोड़ें</string>
+    <string name="wellbeing_taken">ले ली</string>
+    <string name="wellbeing_mark_taken">ली गई चिह्नित करें</string>
+    <string name="wellbeing_water_title">पानी</string>
+    <string name="wellbeing_water_count">%1$d / %2$d गिलास</string>
+    <string name="wellbeing_tap_add_glass">1 गिलास जोड़ने के लिए टैप करें</string>
+    <string name="wellbeing_breathing_title">सांस का अभ्यास</string>
+    <string name="wellbeing_meditation_title">ध्यान</string>
+    <string name="wellbeing_minutes_today">आज %1$d मिनट</string>
+    <string name="wellbeing_start_guided">शुरू करने के लिए टैप करें</string>
+    <string name="wellbeing_start">शुरू करें</string>
+    <string name="wellbeing_finish_session">सत्र पूरा करें</string>
+    <string name="wellbeing_mood_title">आज कैसा महसूस हो रहा है?</string>
+    <string name="wellbeing_sleep_title">कल रात की नींद</string>
+    <string name="wellbeing_reminders_title">रिमाइंडर</string>
+    <string name="wellbeing_add_reminder">रिमाइंडर जोड़ें</string>
+    <string name="wellbeing_no_reminders">अभी कोई सक्रिय रिमाइंडर नहीं है।</string>
 </resources>

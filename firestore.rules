@@ -202,6 +202,28 @@ service cloud.firestore {
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isResolved', 'updatedAt']);
         allow delete: if false;
       }
+
+      match /medications/{medId} {
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow create, update, delete: if isOwner(elderlyUid) || hasFamilyPermission(elderlyUid, 'canManageEmergencySettings');
+      }
+
+      match /reminders/{reminderId} {
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow create, update, delete: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+      }
+
+      match /wellbeingLogs/{logId} {
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow create, update: if isOwner(elderlyUid);
+        allow delete: if false;
+      }
+
+      match /wellbeingSummary/{docId} {
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow create, update: if isOwner(elderlyUid);
+        allow delete: if false;
+      }
     }
 
     // 5. SOS emergency alerts (root collection queryable across linked elderly profiles)

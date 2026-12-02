@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
@@ -135,6 +136,8 @@ fun ElderlyHomeScreen(
     onOpenCloseContacts: () -> Unit,
     onOpenMyApps: () -> Unit,
     onOpenDigitalGuard: () -> Unit,
+    onOpenCompanion: (() -> Unit)? = null,
+    onOpenWellbeing: () -> Unit = {},
     onDailyCheckIn: () -> Unit,
     onRequestAssistance: () -> Unit,
     onDismissFamilyUpdatedBanner: () -> Unit,
@@ -262,8 +265,11 @@ fun ElderlyHomeScreen(
                     },
                     onOpenCloseContacts = onOpenCloseContacts,
                     onMyAppsClick = onOpenMyApps,
-                    onVoiceAssistantClick = { showVoiceSheet = true },
+                    onVoiceAssistantClick = {
+                        if (onOpenCompanion != null) onOpenCompanion() else showVoiceSheet = true
+                    },
                     onOpenDigitalGuard = onOpenDigitalGuard,
+                    onOpenWellbeing = onOpenWellbeing,
                     onDailyCheckIn = onDailyCheckIn,
                     onRequestAssistance = onRequestAssistance,
                     onDismissFamilyUpdatedBanner = onDismissFamilyUpdatedBanner,
@@ -424,6 +430,7 @@ private fun SeniorHomeTabContent(
     onMyAppsClick: () -> Unit,
     onVoiceAssistantClick: () -> Unit,
     onOpenDigitalGuard: () -> Unit,
+    onOpenWellbeing: () -> Unit = {},
     onDailyCheckIn: () -> Unit,
     onRequestAssistance: () -> Unit,
     onDismissFamilyUpdatedBanner: () -> Unit,
@@ -738,6 +745,53 @@ private fun SeniorHomeTabContent(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Health & Wellbeing Hub Card (Medications, Water, Mood, Sleep, Breathing & Reminders)
+        if (!cfg.simplifiedMode) {
+            SaathiSurfaceCard(
+                onClick = onOpenWellbeing,
+                containerColor = SoftMint,
+                borderColor = DeepTeal.copy(alpha = 0.28f),
+                elevation = 2.dp,
+                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Favorite,
+                            contentDescription = null,
+                            tint = DeepTeal,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = stringResource(R.string.home_wellbeing_card),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                            Text(
+                                text = stringResource(R.string.home_wellbeing_subtitle),
+                                style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = DeepTeal,
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
             }
         }

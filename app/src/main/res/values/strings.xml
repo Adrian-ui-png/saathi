@@ -285,4 +285,53 @@
     <string name="home_help_sent_time">Help request sent at %1$s</string>
     <string name="family_checkin_history">Daily Check-in History</string>
     <string name="family_alert_tap_resolve">Tap to mark resolved</string>
+
+    <!-- Saathi Companion (ElevenLabs AI Voice Assistant) -->
+    <string name="companion_title">Saathi Companion</string>
+    <string name="companion_state_idle">Hello! How can I help you today?</string>
+    <string name="companion_state_connecting">Connecting to Saathi…</string>
+    <string name="companion_state_listening">I\'m listening...</string>
+    <string name="companion_state_processing">Let me check that for you.</string>
+    <string name="companion_state_speaking">Saathi is responding...</string>
+    <string name="companion_state_error">Connection problem. Please try again.</string>
+    <string name="companion_badge_ready">Ready</string>
+    <string name="companion_badge_connecting">Connecting</string>
+    <string name="companion_badge_listening">Listening</string>
+    <string name="companion_badge_thinking">Checking</string>
+    <string name="companion_badge_speaking">Speaking</string>
+    <string name="companion_badge_offline">Attention</string>
+    <string name="companion_start_talking">Start Talking</string>
+    <string name="companion_stop">Stop</string>
+    <string name="companion_mute">Mute</string>
+    <string name="companion_unmute">Unmute</string>
+    <string name="companion_type_placeholder">Type a message if you prefer…</string>
+    <string name="companion_send">Send</string>
+    <string name="companion_setup_title">ElevenLabs Agent Setup</string>
+    <string name="companion_setup_hint">Enter your public ElevenLabs Agent ID (or leave configured in local.properties). Text fallback works anytime.</string>
+    <string name="companion_sos_prompt">Need urgent emergency help? Tap to open SOS</string>
+    <string name="companion_confirm_call_prompt">Call %1$s (%2$s) now?</string>
+    <string name="companion_call_now">Call Now</string>
+
+    <!-- Health & Wellbeing Module -->
+    <string name="home_wellbeing_card">Health &amp; Wellbeing</string>
+    <string name="home_wellbeing_subtitle">Medicines, water, mood &amp; calm</string>
+    <string name="wellbeing_title">Health &amp; Wellbeing</string>
+    <string name="wellbeing_medications">Today\'s Medications</string>
+    <string name="wellbeing_add_medicine">Add Medicine</string>
+    <string name="wellbeing_taken">Taken</string>
+    <string name="wellbeing_mark_taken">Mark Taken</string>
+    <string name="wellbeing_water_title">Water Intake</string>
+    <string name="wellbeing_water_count">%1$d / %2$d glasses</string>
+    <string name="wellbeing_tap_add_glass">Tap to add 1 glass</string>
+    <string name="wellbeing_breathing_title">Breathing</string>
+    <string name="wellbeing_meditation_title">Guided Meditation</string>
+    <string name="wellbeing_minutes_today">%1$d min today</string>
+    <string name="wellbeing_start_guided">Tap for calm guide</string>
+    <string name="wellbeing_start">Start</string>
+    <string name="wellbeing_finish_session">Complete Session</string>
+    <string name="wellbeing_mood_title">How are you feeling?</string>
+    <string name="wellbeing_sleep_title">Last Night\'s Sleep</string>
+    <string name="wellbeing_reminders_title">Reminders</string>
+    <string name="wellbeing_add_reminder">Add Reminder</string>
+    <string name="wellbeing_no_reminders">No active reminders yet. Ask Saathi or tap + to add one.</string>
 </resources>

@@ -19,3 +19,7 @@ export {
   recordEmergencyAlert,
   onEmergencyAlertCreated,
 } from "./emergency";
+
+export {
+  getElevenLabsConversationToken,
+} from "./elevenlabs";

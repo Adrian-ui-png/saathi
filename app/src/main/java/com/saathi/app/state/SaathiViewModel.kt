@@ -62,6 +62,16 @@ import com.saathi.app.model.UserRole
 import com.saathi.app.sos.SmsStatusListener
 import com.saathi.app.sos.SosLocationProvider
 import com.saathi.app.sos.SosSmsSender
+import com.saathi.app.wellbeing.FirebaseWellbeingRepository
+import com.saathi.app.wellbeing.MedicationScheduleItem
+import com.saathi.app.wellbeing.MoodOption
+import com.saathi.app.wellbeing.SaathiReminder
+import com.saathi.app.wellbeing.SleepQuality
+import com.saathi.app.wellbeing.WellbeingExerciseType
+import com.saathi.app.wellbeing.WellbeingGateway
+import com.saathi.app.wellbeing.WellbeingMoodEntry
+import com.saathi.app.wellbeing.WellbeingSleepEntry
+import com.saathi.app.wellbeing.WellbeingState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -121,6 +131,7 @@ data class SaathiUiState(
     val hasCheckedInToday: Boolean = false,
     val lastCheckInTime: String? = null,
     val lastAssistanceRequestedTime: String? = null,
+    val wellbeing: WellbeingState = WellbeingState(),
     val digitalGuardInput: String = "",
     val digitalGuardResult: LinkSafetyResult? = null,
     // Working SOS Emergency state
@@ -157,6 +168,7 @@ class SaathiViewModel(
     private val familyGateway: FamilyManagementGateway? = null,
     private val elderlyGateway: ElderlyProfileGateway? = null,
     private val emergencyGateway: EmergencyBackendGateway? = null,
+    private val wellbeingGateway: WellbeingGateway? = null,
     private val locationProvider: SosLocationProvider? = null,
     private val appContext: Context? = null,
     private val photoCopier: ((String?, String) -> String?)? = null,
@@ -184,6 +196,10 @@ class SaathiViewModel(
     private var linkedElderlyJob: Job? = null
     private var remoteEmergencyAlertsJob: Job? = null
     private var remoteProfileAlertsJob: Job? = null
+    private var wellbeingMedsJob: Job? = null
+    private var wellbeingRemindersJob: Job? = null
+    private var wellbeingLogsJob: Job? = null
+    private var wellbeingSummaryJob: Job? = null
     private var listeningElderlyId: String? = null
     private var activeEmergencyAlertId: String? = null
     private var lastAppliedRemoteUpdateMillis: Long = 0L
@@ -269,6 +285,10 @@ class SaathiViewModel(
         linkedElderlyJob?.cancel()
         remoteEmergencyAlertsJob?.cancel()
         remoteProfileAlertsJob?.cancel()
+        wellbeingMedsJob?.cancel()
+        wellbeingRemindersJob?.cancel()
+        wellbeingLogsJob?.cancel()
+        wellbeingSummaryJob?.cancel()
         remoteSosAlertsList = emptyList()
         remoteProfileAlertsList = emptyList()
         listeningElderlyId = null
@@ -1080,6 +1100,90 @@ class SaathiViewModel(
                                     highPriority = true
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        wellbeingGateway?.let { wbGw ->
+            wellbeingMedsJob?.cancel()
+            wellbeingMedsJob = scope.launch {
+                wbGw.observeMedications(elderlyId).collect { remoteMeds ->
+                    if (remoteMeds.isNotEmpty()) {
+                        _uiState.update { state ->
+                            state.copy(wellbeing = state.wellbeing.copy(medications = remoteMeds))
+                        }
+                    }
+                }
+            }
+
+            wellbeingRemindersJob?.cancel()
+            wellbeingRemindersJob = scope.launch {
+                wbGw.observeReminders(elderlyId).collect { remoteReminders ->
+                    _uiState.update { state ->
+                        state.copy(wellbeing = state.wellbeing.copy(reminders = remoteReminders))
+                    }
+                }
+            }
+
+            wellbeingLogsJob?.cancel()
+            wellbeingLogsJob = scope.launch {
+                wbGw.observeWellbeingLogs(elderlyId).collect { rawLogs ->
+                    val moods = rawLogs.filter { it["type"] == "mood" }.mapNotNull { doc ->
+                        val id = doc["id"] as? String ?: return@mapNotNull null
+                        val mood = doc["mood"] as? String ?: return@mapNotNull null
+                        WellbeingMoodEntry(
+                            id = id,
+                            mood = mood,
+                            note = doc["note"] as? String ?: "",
+                            dateIso = doc["dateIso"] as? String ?: "",
+                            timeLabel = doc["timeLabel"] as? String ?: "",
+                            timestampMillis = (doc["timestampMillis"] as? Number)?.toLong() ?: 0L
+                        )
+                    }
+                    val sleeps = rawLogs.filter { it["type"] == "sleep" }.mapNotNull { doc ->
+                        val id = doc["id"] as? String ?: return@mapNotNull null
+                        val quality = doc["quality"] as? String ?: return@mapNotNull null
+                        WellbeingSleepEntry(
+                            id = id,
+                            dateIso = doc["dateIso"] as? String ?: "",
+                            quality = quality,
+                            hoursSlept = (doc["hoursSlept"] as? Number)?.toDouble() ?: 7.0,
+                            note = doc["note"] as? String ?: "",
+                            timestampMillis = (doc["timestampMillis"] as? Number)?.toLong() ?: 0L
+                        )
+                    }
+                    _uiState.update { state ->
+                        state.copy(
+                            wellbeing = state.wellbeing.copy(
+                                moodHistory = moods,
+                                sleepHistory = sleeps
+                            )
+                        )
+                    }
+                }
+            }
+
+            wellbeingSummaryJob?.cancel()
+            wellbeingSummaryJob = scope.launch {
+                wbGw.observeDailySummary(elderlyId).collect { summary ->
+                    val today = todayIsoDate()
+                    val summaryDate = summary["dateIso"] as? String
+                    if (summaryDate == today) {
+                        val water = (summary["waterGlassesToday"] as? Number)?.toInt() ?: 0
+                        val breathing = (summary["breathingMinutesToday"] as? Number)?.toInt() ?: 0
+                        val meditation = (summary["meditationMinutesToday"] as? Number)?.toInt() ?: 0
+                        _uiState.update { state ->
+                            state.copy(
+                                wellbeing = state.wellbeing.copy(
+                                    waterDateIso = today,
+                                    waterGlassesToday = water,
+                                    exerciseDateIso = today,
+                                    breathingMinutesToday = breathing,
+                                    meditationMinutesToday = meditation
+                                )
+                            )
                         }
                     }
                 }
@@ -1953,6 +2057,250 @@ class SaathiViewModel(
         _uiState.update { it.copy(statusBannerMessage = null) }
     }
 
+    // --- Medications, Wellbeing & Reminders (Reused by WellbeingScreen & Saathi Companion AI) ---
+
+    private fun currentTargetElderlyUid(): String {
+        val state = _uiState.value
+        val role = state.selectedRole
+        return if (role == UserRole.FAMILY || state.currentUser?.role == BackendUserRole.FAMILY) {
+            state.remoteConfig.elderlyId
+        } else {
+            state.currentUser?.uid ?: state.remoteConfig.elderlyId
+        }
+    }
+
+    fun addMedication(
+        name: String,
+        dosage: String = "1 tablet",
+        timeSlotLabel: String = "8:00 AM",
+        instructions: String = "After food"
+    ): MedicationScheduleItem? {
+        val cleanName = name.trim()
+        if (cleanName.length < 2) return null
+        val item = MedicationScheduleItem(
+            id = "med-${System.currentTimeMillis()}",
+            name = cleanName,
+            dosage = dosage.trim().ifBlank { "1 tablet" },
+            timeSlotLabel = timeSlotLabel.trim().ifBlank { "8:00 AM" },
+            instructions = instructions.trim().ifBlank { "As prescribed" }
+        )
+        _uiState.update { state ->
+            state.copy(
+                wellbeing = state.wellbeing.copy(medications = state.wellbeing.medications + item)
+            )
+        }
+        val uid = currentTargetElderlyUid()
+        scope.launch { wellbeingGateway?.upsertMedication(uid, item) }
+        return item
+    }
+
+    fun markMedicationTaken(medIdOrName: String): MedicationScheduleItem? {
+        val today = todayIsoDate()
+        val nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
+        val query = medIdOrName.trim()
+        val currentMeds = _uiState.value.wellbeing.medications
+        val match = currentMeds.firstOrNull { it.id == query }
+            ?: currentMeds.firstOrNull { it.name.equals(query, ignoreCase = true) }
+            ?: currentMeds.firstOrNull {
+                it.name.contains(query, ignoreCase = true) || it.timeSlotLabel.contains(query, ignoreCase = true)
+            }
+            ?: return null
+
+        val updated = match.copy(lastTakenDate = today, takenAtLabel = nowTime)
+        _uiState.update { state ->
+            state.copy(
+                wellbeing = state.wellbeing.copy(
+                    medications = state.wellbeing.medications.map { if (it.id == match.id) updated else it }
+                )
+            )
+        }
+        val uid = currentTargetElderlyUid()
+        scope.launch {
+            wellbeingGateway?.upsertMedication(uid, updated)
+            wellbeingGateway?.markMedicationTaken(uid, updated.id, today, nowTime)
+        }
+        return updated
+    }
+
+    fun addReminder(
+        title: String,
+        timeLabel: String,
+        category: String = "routine",
+        createdBy: String = "senior"
+    ): SaathiReminder {
+        val nowMs = System.currentTimeMillis()
+        val reminder = SaathiReminder(
+            id = "rem-$nowMs",
+            title = title.trim().ifBlank { "Daily Reminder" },
+            category = category.trim().ifBlank { "routine" },
+            timeLabel = timeLabel.trim().ifBlank { "8:00 PM" },
+            dateIso = todayIsoDate(),
+            isActive = true,
+            createdBy = createdBy,
+            createdAtMillis = nowMs
+        )
+        _uiState.update { state ->
+            state.copy(
+                wellbeing = state.wellbeing.copy(
+                    reminders = listOf(reminder) + state.wellbeing.reminders
+                )
+            )
+        }
+        val uid = currentTargetElderlyUid()
+        scope.launch { wellbeingGateway?.upsertReminder(uid, reminder) }
+        return reminder
+    }
+
+    fun updateOrCancelReminder(
+        reminderIdOrTitle: String,
+        cancel: Boolean,
+        newTimeLabel: String? = null,
+        newTitle: String? = null
+    ): SaathiReminder? {
+        val query = reminderIdOrTitle.trim()
+        val match = _uiState.value.wellbeing.reminders.firstOrNull { it.id == query }
+            ?: _uiState.value.wellbeing.reminders.firstOrNull { it.title.equals(query, ignoreCase = true) }
+            ?: _uiState.value.wellbeing.reminders.firstOrNull { it.title.contains(query, ignoreCase = true) }
+            ?: return null
+
+        val uid = currentTargetElderlyUid()
+        return if (cancel) {
+            _uiState.update { state ->
+                state.copy(
+                    wellbeing = state.wellbeing.copy(
+                        reminders = state.wellbeing.reminders.filterNot { it.id == match.id }
+                    )
+                )
+            }
+            scope.launch { wellbeingGateway?.deleteReminder(uid, match.id) }
+            match.copy(isActive = false)
+        } else {
+            val updated = match.copy(
+                title = newTitle?.trim()?.takeIf { it.isNotBlank() } ?: match.title,
+                timeLabel = newTimeLabel?.trim()?.takeIf { it.isNotBlank() } ?: match.timeLabel
+            )
+            _uiState.update { state ->
+                state.copy(
+                    wellbeing = state.wellbeing.copy(
+                        reminders = state.wellbeing.reminders.map { if (it.id == match.id) updated else it }
+                    )
+                )
+            }
+            scope.launch { wellbeingGateway?.upsertReminder(uid, updated) }
+            updated
+        }
+    }
+
+    fun recordMood(moodRaw: String, note: String = ""): WellbeingMoodEntry {
+        val nowMs = System.currentTimeMillis()
+        val option = MoodOption.fromRaw(moodRaw)
+        val entry = WellbeingMoodEntry(
+            id = "mood-$nowMs",
+            mood = option.label,
+            note = note.trim(),
+            dateIso = todayIsoDate(),
+            timeLabel = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a")),
+            timestampMillis = nowMs
+        )
+        _uiState.update { state ->
+            state.copy(
+                wellbeing = state.wellbeing.copy(
+                    moodHistory = listOf(entry) + state.wellbeing.moodHistory
+                )
+            )
+        }
+        val uid = currentTargetElderlyUid()
+        scope.launch { wellbeingGateway?.recordMood(uid, entry) }
+        return entry
+    }
+
+    fun recordSleep(qualityRaw: String, hoursSlept: Double = 7.0, note: String = ""): WellbeingSleepEntry {
+        val nowMs = System.currentTimeMillis()
+        val quality = SleepQuality.fromRaw(qualityRaw)
+        val safeHours = hoursSlept.coerceIn(0.5, 24.0)
+        val entry = WellbeingSleepEntry(
+            id = "sleep-$nowMs",
+            dateIso = todayIsoDate(),
+            quality = quality.label,
+            hoursSlept = safeHours,
+            note = note.trim(),
+            timestampMillis = nowMs
+        )
+        _uiState.update { state ->
+            state.copy(
+                wellbeing = state.wellbeing.copy(
+                    sleepHistory = listOf(entry) + state.wellbeing.sleepHistory
+                )
+            )
+        }
+        val uid = currentTargetElderlyUid()
+        scope.launch { wellbeingGateway?.recordSleep(uid, entry) }
+        return entry
+    }
+
+    fun incrementWaterIntake(glassesDelta: Int = 1): Int {
+        val today = todayIsoDate()
+        var nextWater = 0
+        var breathing = 0
+        var meditation = 0
+        _uiState.update { state ->
+            val current = if (state.wellbeing.waterDateIso == today) state.wellbeing.waterGlassesToday else 0
+            nextWater = (current + glassesDelta).coerceIn(0, 20)
+            breathing = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.breathingMinutesToday else 0
+            meditation = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.meditationMinutesToday else 0
+            state.copy(
+                wellbeing = state.wellbeing.copy(
+                    waterDateIso = today,
+                    waterGlassesToday = nextWater
+                )
+            )
+        }
+        val uid = currentTargetElderlyUid()
+        scope.launch {
+            wellbeingGateway?.updateDailySummary(uid, today, nextWater, breathing, meditation)
+        }
+        return nextWater
+    }
+
+    fun startWellbeingExercise(type: WellbeingExerciseType) {
+        _uiState.update { state ->
+            state.copy(wellbeing = state.wellbeing.copy(activeExercise = type))
+        }
+    }
+
+    fun dismissWellbeingExercise() {
+        _uiState.update { state ->
+            state.copy(wellbeing = state.wellbeing.copy(activeExercise = null))
+        }
+    }
+
+    fun completeWellbeingExercise(type: WellbeingExerciseType, minutes: Int = 2) {
+        val today = todayIsoDate()
+        val safeMins = minutes.coerceIn(1, 60)
+        var nextWater = 0
+        var nextBreathing = 0
+        var nextMeditation = 0
+        _uiState.update { state ->
+            nextWater = if (state.wellbeing.waterDateIso == today) state.wellbeing.waterGlassesToday else 0
+            val curBreath = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.breathingMinutesToday else 0
+            val curMed = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.meditationMinutesToday else 0
+            nextBreathing = if (type == WellbeingExerciseType.BREATHING) curBreath + safeMins else curBreath
+            nextMeditation = if (type == WellbeingExerciseType.MEDITATION) curMed + safeMins else curMed
+            state.copy(
+                wellbeing = state.wellbeing.copy(
+                    exerciseDateIso = today,
+                    breathingMinutesToday = nextBreathing,
+                    meditationMinutesToday = nextMeditation,
+                    activeExercise = null
+                )
+            )
+        }
+        val uid = currentTargetElderlyUid()
+        scope.launch {
+            wellbeingGateway?.updateDailySummary(uid, today, nextWater, nextBreathing, nextMeditation)
+        }
+    }
+
     private fun RemoteElderlyConfig.toLegacyRemoteSetup(): RemoteSetupSettings =
         RemoteSetupSettings(
             largeTextEnabled = textSize != ElderlyTextSize.NORMAL,
@@ -1981,6 +2329,7 @@ class SaathiViewModel(
                         familyGateway = FirebaseFamilyManagementRepository(backendClient),
                         elderlyGateway = FirebaseElderlyProfileRepository(backendClient),
                         emergencyGateway = FirebaseEmergencyRepository(backendClient),
+                        wellbeingGateway = FirebaseWellbeingRepository(backendClient),
                         locationProvider = locationProvider,
                         appContext = appContext,
                         photoCopier = repo::copyPhotoToAppStorage,
