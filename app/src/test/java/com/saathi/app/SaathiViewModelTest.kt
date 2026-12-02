@@ -1,13 +1,118 @@
 package com.saathi.app
 
+import com.saathi.app.data.CloseContactsStore
+import com.saathi.app.data.ContactValidator
+import com.saathi.app.data.SaathiPreferencesGateway
+import com.saathi.app.firebase.AuthSessionResult
+import com.saathi.app.firebase.RemoteSyncGateway
+import com.saathi.app.model.AppLanguage
+import com.saathi.app.model.CloseContact
+import com.saathi.app.model.ContactRelationship
+import com.saathi.app.model.ElderlyTextSize
+import com.saathi.app.model.HomeShortcutOption
+import com.saathi.app.model.RemoteElderlyConfig
 import com.saathi.app.model.SafetyVerdict
+import com.saathi.app.model.SmsDeliveryStatus
+import com.saathi.app.model.SosLocationState
+import com.saathi.app.model.SosLocationStatus
+import com.saathi.app.model.SosPhase
+import com.saathi.app.model.UserRole
+import com.saathi.app.sos.SosSmsSender
+import com.saathi.app.state.ContactSaveResult
 import com.saathi.app.state.SaathiViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private class FakeCloseContactsStore(
+    initial: List<CloseContact> = emptyList()
+) : CloseContactsStore {
+    private val state = MutableStateFlow(initial)
+    override val closeContacts: Flow<List<CloseContact>> = state
+
+    override suspend fun saveContacts(contacts: List<CloseContact>) {
+        state.value = contacts
+    }
+}
+
+private class FakePreferencesGateway(
+    initial: RemoteElderlyConfig = RemoteElderlyConfig()
+) : SaathiPreferencesGateway {
+    val state = MutableStateFlow(initial)
+    override val configFlow: Flow<RemoteElderlyConfig> = state
+    var savedCount: Int = 0
+
+    override suspend fun saveConfig(config: RemoteElderlyConfig) {
+        savedCount++
+        state.value = config
+    }
+}
+
+private class FakeRemoteSyncGateway(
+    override val isCloudConfigured: Boolean = true
+) : RemoteSyncGateway {
+    val remoteConfigFlow = MutableStateFlow<RemoteElderlyConfig?>(null)
+    val remoteContactsFlow = MutableStateFlow<List<CloseContact>>(emptyList())
+    val pushedConfigs = mutableListOf<Pair<RemoteElderlyConfig, UserRole>>()
+    val pushedContacts = mutableListOf<Pair<String, List<CloseContact>>>()
+    val assistanceMessages = mutableListOf<Triple<String, String, String>>()
+
+    override fun currentUid(): String = "fake-uid"
+
+    override suspend fun signInSeniorSession(name: String, pairingCode: String): AuthSessionResult =
+        AuthSessionResult(success = true, uid = "senior-uid", elderlyId = "elder-1")
+
+    override suspend fun signInFamilySession(
+        email: String,
+        password: String,
+        createAccount: Boolean,
+        familyName: String,
+        pairingCode: String
+    ): AuthSessionResult = AuthSessionResult(success = true, uid = "family-uid", elderlyId = "elder-1")
+
+    override suspend fun linkElderlyByPairingCode(pairingCode: String): AuthSessionResult =
+        AuthSessionResult(success = true, uid = "family-uid", elderlyId = "elder-1")
+
+    override fun observeElderlyConfig(elderlyId: String): Flow<RemoteElderlyConfig> =
+        remoteConfigFlow.filterNotNull()
+
+    override fun observeRemoteContacts(elderlyId: String): Flow<List<CloseContact>> = remoteContactsFlow
+
+    override suspend fun pushElderlyConfig(config: RemoteElderlyConfig, updatedBy: UserRole) {
+        pushedConfigs.add(config to updatedBy)
+    }
+
+    override suspend fun pushContacts(elderlyId: String, contacts: List<CloseContact>) {
+        pushedContacts.add(elderlyId to contacts)
+    }
+
+    override suspend fun pushAssistanceRequest(elderlyId: String, senderName: String, message: String) {
+        assistanceMessages.add(Triple(elderlyId, senderName, message))
+    }
+
+    override fun signOut() {}
+}
+
 class SaathiViewModelTest {
+
+    private fun createViewModel(
+        initial: List<CloseContact> = emptyList(),
+        prefsGateway: SaathiPreferencesGateway? = null,
+        remoteSync: RemoteSyncGateway? = null
+    ): SaathiViewModel =
+        SaathiViewModel(
+            contactsStore = FakeCloseContactsStore(initial),
+            prefsGateway = prefsGateway,
+            remoteSync = remoteSync,
+            customScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        )
 
     @Test
     fun digitalGuard_detectsDangerousScamMessage() {
@@ -34,27 +139,252 @@ class SaathiViewModelTest {
     }
 
     @Test
-    fun dailyCheckIn_updatesPulseAndAlerts() {
-        val vm = SaathiViewModel()
-        assertFalse(vm.uiState.value.hasCheckedInToday)
+    fun closeContacts_addEditDeleteAndDuplicateValidation() {
+        val vm = createViewModel()
 
-        vm.completeDailyCheckIn()
+        // Invalid name & short phone rejected
+        val invalid = vm.saveCloseContact(null, "A", "123", ContactRelationship.SON, null)
+        assertTrue(invalid is ContactSaveResult.ValidationError)
 
-        assertTrue(vm.uiState.value.hasCheckedInToday)
-        assertTrue(vm.uiState.value.dailyPulseHistory.first().checkedIn)
+        // Valid add
+        val added = vm.saveCloseContact(
+            null,
+            "Aarav Sharma",
+            "+91 98450 11234",
+            ContactRelationship.SON,
+            null
+        )
+        assertEquals(ContactSaveResult.Success, added)
+        assertEquals(1, vm.uiState.value.closeContacts.size)
+
+        // Duplicate normalized phone rejected (09845011234 matches +91 98450 11234)
+        val duplicate = vm.saveCloseContact(
+            null,
+            "Duplicate Entry",
+            "09845011234",
+            ContactRelationship.OTHER,
+            null
+        )
+        assertTrue(duplicate is ContactSaveResult.ValidationError)
+        assertEquals(1, vm.uiState.value.closeContacts.size)
+
+        // Edit existing contact succeeds with same phone
+        val id = vm.uiState.value.closeContacts.first().id
+        val edited = vm.saveCloseContact(
+            id,
+            "Aarav Kumar",
+            "+91 98450 11234",
+            ContactRelationship.SON,
+            null
+        )
+        assertEquals(ContactSaveResult.Success, edited)
+        assertEquals("Aarav Kumar", vm.uiState.value.closeContacts.first().name)
+
+        // Delete removes contact
+        vm.deleteCloseContact(id)
+        assertTrue(vm.uiState.value.closeContacts.isEmpty())
     }
 
     @Test
-    fun sosTriggerAndMarkSafe_updatesActiveStateAndAlerts() {
-        val vm = SaathiViewModel()
-        vm.triggerSos()
+    fun sosActivation_withEmptyContacts_flagsNoContactsError() {
+        val vm = createViewModel()
+
+        vm.activateSosEmergency()
 
         assertTrue(vm.uiState.value.isSosActive)
-        assertTrue(vm.uiState.value.emergencyAlerts.any { it.isCritical && !it.isResolved })
+        assertTrue(vm.uiState.value.sosHasNoContactsError)
+        assertTrue(vm.uiState.value.sosRecipientStatuses.isEmpty())
+    }
 
-        vm.markSosSafe()
+    @Test
+    fun sosActivation_andSmsBroadcastStatusTransitions_distinguishSubmittedSentDelivered() {
+        val contacts = listOf(
+            CloseContact("c1", "Aarav Sharma", "+91 98450 11234", ContactRelationship.SON),
+            CloseContact("c2", "Meera Nair", "+91 98201 44519", ContactRelationship.DAUGHTER)
+        )
+        val vm = createViewModel(contacts)
 
+        vm.activateSosEmergency()
+        val recipients = vm.uiState.value.sosRecipientStatuses
+        assertEquals(2, recipients.size)
+
+        val firstAttempt = recipients.first().attemptId
+        // Simulate SUBMITTED -> SENT -> DELIVERED via BroadcastReceiver listener
+        vm.onRecipientStatusUpdated(
+            contactId = "c1",
+            attemptId = firstAttempt,
+            status = SmsDeliveryStatus.SUBMITTED,
+            detail = "Submitted"
+        )
+        assertEquals(SmsDeliveryStatus.SUBMITTED, vm.uiState.value.sosRecipientStatuses[0].status)
+
+        vm.onRecipientStatusUpdated(
+            contactId = "c1",
+            attemptId = firstAttempt,
+            status = SmsDeliveryStatus.SENT,
+            detail = "Sent",
+            partSentDelta = 1
+        )
+        assertEquals(SmsDeliveryStatus.SENT, vm.uiState.value.sosRecipientStatuses[0].status)
+
+        vm.onRecipientStatusUpdated(
+            contactId = "c1",
+            attemptId = firstAttempt,
+            status = SmsDeliveryStatus.DELIVERED,
+            detail = "Delivered",
+            partDeliveredDelta = 1
+        )
+        assertEquals(SmsDeliveryStatus.DELIVERED, vm.uiState.value.sosRecipientStatuses[0].status)
+
+        vm.markSosSafeAndFinish()
         assertFalse(vm.uiState.value.isSosActive)
-        assertFalse(vm.uiState.value.emergencyAlerts.any { it.isCritical && !it.isResolved })
+        assertEquals(SosPhase.IDLE, vm.uiState.value.sosPhase)
+    }
+
+    @Test
+    fun sosMessageFormat_matchesRequiredTemplate() {
+        val location = SosLocationState(
+            status = SosLocationStatus.ATTACHED,
+            latitude = 12.9716,
+            longitude = 77.5946,
+            mapsUrl = "https://maps.google.com/?q=12.971600,77.594600",
+            statusMessage = "GPS fixed"
+        )
+        val msg = SosSmsSender.buildEmergencySmsMessage(
+            userName = "Ramesh Sharma",
+            locationState = location,
+            formattedDateTime = "02 Dec 2026, 2:55 PM"
+        )
+        assertTrue(msg.contains("🚨 SAATHI EMERGENCY ALERT 🚨"))
+        assertTrue(msg.contains("Name: Ramesh Sharma"))
+        assertTrue(msg.contains("Location: https://maps.google.com/?q=12.971600,77.594600"))
+        assertTrue(msg.contains("Time: 02 Dec 2026, 2:55 PM"))
+    }
+
+    @Test
+    fun phoneSanitizer_rejectsInvalidCharacters() {
+        assertEquals("", ContactValidator.sanitizeForSms("abc123"))
+        assertEquals("+919845011234", ContactValidator.sanitizeForSms("+91 98450-11234"))
+    }
+
+    @Test
+    fun splitSmsSafely_preservesFullMessageAndEmojiSurrogates() {
+        val location = SosLocationState(
+            status = SosLocationStatus.ATTACHED,
+            latitude = 10.030271,
+            longitude = 76.325950,
+            mapsUrl = "https://maps.google.com/?q=10.030271,76.325950",
+            statusMessage = "GPS fixed"
+        )
+        val msg = SosSmsSender.buildEmergencySmsMessage(
+            userName = "Ramesh Sharma",
+            locationState = location,
+            formattedDateTime = "02 Dec 2026, 3:27 PM"
+        )
+        val parts = SosSmsSender.splitSmsSafely(msg)
+        assertTrue(parts.size > 1)
+        assertEquals(msg, parts.joinToString(""))
+        parts.forEach { part ->
+            assertFalse(Character.isHighSurrogate(part.last()))
+            assertFalse(Character.isLowSurrogate(part.first()))
+        }
+    }
+
+    @Test
+    fun remoteLanguageUpdate_persistsToDataStoreAndSyncsToCloud() {
+        val prefs = FakePreferencesGateway()
+        val sync = FakeRemoteSyncGateway()
+        val vm = createViewModel(prefsGateway = prefs, remoteSync = sync)
+
+        vm.updateLanguage(AppLanguage.MALAYALAM, UserRole.FAMILY)
+        assertEquals(AppLanguage.MALAYALAM, vm.uiState.value.remoteConfig.preferredLanguage)
+        assertEquals(AppLanguage.MALAYALAM, prefs.state.value.preferredLanguage)
+        assertEquals(1, sync.pushedConfigs.size)
+        assertEquals(UserRole.FAMILY, sync.pushedConfigs.last().second)
+
+        vm.updateLanguage(AppLanguage.HINDI, UserRole.FAMILY)
+        assertEquals(AppLanguage.HINDI, vm.uiState.value.remoteConfig.preferredLanguage)
+        assertEquals(AppLanguage.HINDI, prefs.state.value.preferredLanguage)
+        assertEquals(2, sync.pushedConfigs.size)
+    }
+
+    @Test
+    fun incomingRemoteConfig_fromFamilyWhileSeniorActive_showsBannerAndUpdatesConfig() {
+        val prefs = FakePreferencesGateway()
+        val sync = FakeRemoteSyncGateway()
+        val vm = createViewModel(prefsGateway = prefs, remoteSync = sync)
+
+        vm.selectRole(UserRole.SENIOR)
+        val incoming = RemoteElderlyConfig(
+            elderlyId = "elder-1",
+            preferredLanguage = AppLanguage.MALAYALAM,
+            textSize = ElderlyTextSize.EXTRA_LARGE,
+            simplifiedMode = true,
+            updatedByRole = UserRole.FAMILY,
+            updatedAtMillis = System.currentTimeMillis() + 5_000L
+        )
+
+        vm.applyIncomingRemoteConfig(incoming)
+
+        assertEquals(AppLanguage.MALAYALAM, vm.uiState.value.remoteConfig.preferredLanguage)
+        assertEquals(ElderlyTextSize.EXTRA_LARGE, vm.uiState.value.remoteConfig.textSize)
+        assertTrue(vm.uiState.value.remoteConfig.simplifiedMode)
+        assertTrue(vm.uiState.value.showFamilyUpdatedBanner)
+        assertEquals(AppLanguage.MALAYALAM, prefs.state.value.preferredLanguage)
+
+        vm.dismissFamilyUpdatedBanner()
+        assertFalse(vm.uiState.value.showFamilyUpdatedBanner)
+    }
+
+    @Test
+    fun remoteAccessibilityAndAssistance_updateStateAndPushToSyncGateway() {
+        val prefs = FakePreferencesGateway()
+        val sync = FakeRemoteSyncGateway()
+        val vm = createViewModel(prefsGateway = prefs, remoteSync = sync)
+
+        vm.updateTextSize(ElderlyTextSize.LARGE, UserRole.FAMILY)
+        vm.toggleSimplifiedMode(UserRole.FAMILY)
+        vm.toggleVoiceAssistantEnabled(UserRole.FAMILY)
+        vm.toggleHomeShortcut(HomeShortcutOption.MY_APPS, UserRole.FAMILY)
+        vm.updateSosCountdownSeconds(8, UserRole.FAMILY)
+
+        val cfg = vm.uiState.value.remoteConfig
+        assertEquals(ElderlyTextSize.LARGE, cfg.textSize)
+        assertTrue(cfg.simplifiedMode)
+        assertFalse(cfg.voiceAssistantEnabled)
+        assertFalse(HomeShortcutOption.MY_APPS in cfg.enabledHomeShortcuts)
+        assertEquals(8, cfg.sosCountdownSeconds)
+
+        val initialAlertCount = vm.uiState.value.emergencyAlerts.size
+        vm.requestFamilyAssistance("Assistance requested")
+        assertEquals(initialAlertCount + 1, vm.uiState.value.emergencyAlerts.size)
+        assertEquals("Assistance requested", vm.uiState.value.statusBannerMessage)
+        assertEquals(1, sync.assistanceMessages.size)
+    }
+
+    @Test
+    fun realtimeRemoteContactsSync_updatesLocalCloseContactsForSos() {
+        val contactsStore = FakeCloseContactsStore()
+        val prefs = FakePreferencesGateway()
+        val sync = FakeRemoteSyncGateway()
+        val vm = SaathiViewModel(
+            contactsStore = contactsStore,
+            prefsGateway = prefs,
+            remoteSync = sync,
+            customScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        )
+
+        vm.startRealtimeListeners("elder-1")
+        val remoteContacts = listOf(
+            CloseContact("r1", "Aarav Son", "+91 98450 11234", ContactRelationship.SON),
+            CloseContact("r2", "Meera Daughter", "+91 98201 44519", ContactRelationship.DAUGHTER)
+        )
+        sync.remoteContactsFlow.value = remoteContacts
+
+        assertEquals(2, vm.uiState.value.closeContacts.size)
+        assertEquals("Aarav Son", vm.uiState.value.closeContacts[0].name)
+        vm.activateSosEmergency()
+        assertFalse(vm.uiState.value.sosHasNoContactsError)
+        assertEquals(2, vm.uiState.value.sosRecipientStatuses.size)
     }
 }

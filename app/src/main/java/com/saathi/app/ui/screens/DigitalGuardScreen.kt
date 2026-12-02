@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,9 +46,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.saathi.app.R
 import com.saathi.app.model.LinkSafetyResult
 import com.saathi.app.model.SaathiSampleData
 import com.saathi.app.model.SafetyVerdict
@@ -91,7 +94,7 @@ fun DigitalGuardScreen(
             .navigationBarsPadding()
     ) {
         SaathiBackTopBar(
-            title = "Digital Guard",
+            title = stringResource(R.string.guard_title),
             onBackClick = onBackClick
         )
 
@@ -127,7 +130,7 @@ fun DigitalGuardScreen(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = "Got a strange message or link?",
+                            text = stringResource(R.string.guard_header),
                             style = MaterialTheme.typography.titleLarge.copy(
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold
@@ -135,7 +138,7 @@ fun DigitalGuardScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Paste it below before you tap. Saathi checks if it is safe.",
+                            text = stringResource(R.string.guard_subheader),
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 color = TextSecondary
                             )
@@ -149,7 +152,7 @@ fun DigitalGuardScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Paste link or SMS message",
+                    text = stringResource(R.string.guard_input_label),
                     style = MaterialTheme.typography.titleMedium.copy(
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
@@ -167,7 +170,7 @@ fun DigitalGuardScreen(
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
                     placeholder = {
                         Text(
-                            text = "Example: Your electricity will be cut tonight, pay here...",
+                            text = stringResource(R.string.guard_input_placeholder),
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 color = TextSecondary.copy(alpha = 0.7f)
                             )
@@ -208,7 +211,7 @@ fun DigitalGuardScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Paste",
+                            text = stringResource(R.string.guard_paste),
                             style = MaterialTheme.typography.labelLarge.copy(color = DeepTeal)
                         )
                     }
@@ -220,7 +223,7 @@ fun DigitalGuardScreen(
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             Text(
-                                text = "Clear",
+                                text = stringResource(R.string.guard_clear),
                                 style = MaterialTheme.typography.labelLarge.copy(color = TextSecondary)
                             )
                         }
@@ -234,12 +237,12 @@ fun DigitalGuardScreen(
                     enabled = inputText.isNotBlank(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp),
+                        .heightIn(min = 58.dp),
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
                 ) {
                     Text(
-                        text = "Check Safety Now",
+                        text = stringResource(R.string.guard_check_button),
                         style = MaterialTheme.typography.titleMedium.copy(
                             color = Color.White,
                             fontWeight = FontWeight.Bold
@@ -250,7 +253,7 @@ fun DigitalGuardScreen(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "Try sample messages:",
+                    text = stringResource(R.string.guard_try_samples),
                     style = MaterialTheme.typography.labelMedium.copy(color = TextSecondary)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -258,13 +261,13 @@ fun DigitalGuardScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    SampleGuardChip("Fake Power Bill") {
+                    SampleGuardChip(stringResource(R.string.guard_sample_power)) {
                         onCheckClick(SaathiSampleData.sampleGuardExamples[0])
                     }
-                    SampleGuardChip("Suspicious KYC") {
+                    SampleGuardChip(stringResource(R.string.guard_sample_kyc)) {
                         onCheckClick(SaathiSampleData.sampleGuardExamples[1])
                     }
-                    SampleGuardChip("Official IRCTC") {
+                    SampleGuardChip(stringResource(R.string.guard_sample_irctc)) {
                         onCheckClick(SaathiSampleData.sampleGuardExamples[2])
                     }
                 }
@@ -284,7 +287,7 @@ fun DigitalGuardScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "3 Simple Safety Signs",
+                            text = stringResource(R.string.guard_signs_title),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold
@@ -292,22 +295,22 @@ fun DigitalGuardScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         VerdictMiniLegend(
-                            label = "Safe",
-                            description = "Official website with no scam tricks.",
+                            label = stringResource(R.string.guard_safe),
+                            description = stringResource(R.string.guard_safe_desc),
                             bg = SafeGreenBg,
                             accent = SafeGreenAccent
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         VerdictMiniLegend(
-                            label = "Suspicious",
-                            description = "Unknown sender or shortened link — double-check first.",
+                            label = stringResource(R.string.guard_suspicious),
+                            description = stringResource(R.string.guard_suspicious_desc),
                             bg = WarmAmberBg,
                             accent = WarmAmberAccent
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         VerdictMiniLegend(
-                            label = "Dangerous",
-                            description = "Scam attempt asking for urgent money, KYC or OTP.",
+                            label = stringResource(R.string.guard_dangerous),
+                            description = stringResource(R.string.guard_dangerous_desc),
                             bg = SoftCoralBg,
                             accent = EmergencyRed
                         )
@@ -353,19 +356,19 @@ private fun GuardResultCard(
             SafeGreenBg,
             SafeGreenAccent,
             Icons.Rounded.CheckCircle,
-            "SAFE"
+            stringResource(R.string.guard_badge_safe)
         )
         SafetyVerdict.SUSPICIOUS -> Quad(
             WarmAmberBg,
             WarmAmberAccent,
             Icons.Rounded.Warning,
-            "SUSPICIOUS"
+            stringResource(R.string.guard_badge_suspicious)
         )
         SafetyVerdict.DANGEROUS -> Quad(
             SoftCoralBg,
             EmergencyRed,
             Icons.Rounded.Dangerous,
-            "DANGEROUS"
+            stringResource(R.string.guard_badge_dangerous)
         )
     }
 
@@ -430,7 +433,7 @@ private fun GuardResultCard(
         ) {
             Column {
                 Text(
-                    text = "What to do next",
+                    text = stringResource(R.string.guard_what_next),
                     style = MaterialTheme.typography.titleSmall.copy(
                         color = accentColor,
                         fontWeight = FontWeight.Bold
@@ -450,7 +453,7 @@ private fun GuardResultCard(
                 onClick = onCallFamilyHelp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .heightIn(min = 54.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = accentColor)
             ) {
@@ -462,7 +465,7 @@ private fun GuardResultCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Ask Aarav About This",
+                    text = stringResource(R.string.guard_ask_family),
                     style = MaterialTheme.typography.titleSmall.copy(
                         color = Color.White,
                         fontWeight = FontWeight.Bold

@@ -1,0 +1,110 @@
+package com.saathi.app.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.saathi.app.model.AppLanguage
+import com.saathi.app.model.ElderlyTextSize
+import com.saathi.app.model.HomeShortcutOption
+import com.saathi.app.model.RemoteElderlyConfig
+import com.saathi.app.model.UserRole
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.saathiConfigDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "saathi_remote_config_store"
+)
+
+interface SaathiPreferencesGateway {
+    val configFlow: Flow<RemoteElderlyConfig>
+    suspend fun saveConfig(config: RemoteElderlyConfig)
+}
+
+class DataStoreSaathiPreferences(
+    private val context: Context
+) : SaathiPreferencesGateway {
+
+    private object Keys {
+        val ELDERLY_ID = stringPreferencesKey("elderly_id")
+        val ELDERLY_NAME = stringPreferencesKey("elderly_name")
+        val HONORIFIC_NAME = stringPreferencesKey("honorific_name")
+        val PAIRING_CODE = stringPreferencesKey("pairing_code")
+        val PREFERRED_LANGUAGE = stringPreferencesKey("preferred_language")
+        val TEXT_SIZE = stringPreferencesKey("text_size")
+        val SIMPLIFIED_MODE = booleanPreferencesKey("simplified_mode")
+        val VOICE_ASSISTANT_ENABLED = booleanPreferencesKey("voice_assistant_enabled")
+        val ENABLED_SHORTCUTS = stringSetPreferencesKey("enabled_home_shortcuts")
+        val SCAM_WARNINGS = booleanPreferencesKey("scam_warnings")
+        val DAILY_REMINDER = booleanPreferencesKey("daily_reminder")
+        val LOCATION_SHARING = booleanPreferencesKey("location_sharing")
+        val SOS_COUNTDOWN_SECS = intPreferencesKey("sos_countdown_secs")
+        val LINKED_FAMILY_MEMBERS = stringSetPreferencesKey("linked_family_members")
+        val UPDATED_BY_ROLE = stringPreferencesKey("updated_by_role")
+        val UPDATED_AT_MILLIS = longPreferencesKey("updated_at_millis")
+    }
+
+    override val configFlow: Flow<RemoteElderlyConfig> =
+        context.saathiConfigDataStore.data.map { prefs ->
+            val shortcutNames = prefs[Keys.ENABLED_SHORTCUTS]
+            val shortcuts = if (shortcutNames == null) {
+                HomeShortcutOption.defaultAll
+            } else {
+                shortcutNames.mapNotNull { name ->
+                    runCatching { HomeShortcutOption.valueOf(name) }.getOrNull()
+                }.toSet()
+            }
+
+            RemoteElderlyConfig(
+                elderlyId = prefs[Keys.ELDERLY_ID] ?: "default-appa-profile",
+                elderlyName = prefs[Keys.ELDERLY_NAME] ?: "Ramesh Sharma",
+                honorificName = prefs[Keys.HONORIFIC_NAME] ?: "Appa",
+                pairingCode = prefs[Keys.PAIRING_CODE] ?: "SAATHI-7429",
+                preferredLanguage = AppLanguage.fromCode(prefs[Keys.PREFERRED_LANGUAGE]),
+                textSize = ElderlyTextSize.fromString(prefs[Keys.TEXT_SIZE]),
+                simplifiedMode = prefs[Keys.SIMPLIFIED_MODE] ?: false,
+                voiceAssistantEnabled = prefs[Keys.VOICE_ASSISTANT_ENABLED] ?: true,
+                enabledHomeShortcuts = shortcuts,
+                scamLinkWarnings = prefs[Keys.SCAM_WARNINGS] ?: true,
+                dailyCheckInReminder = prefs[Keys.DAILY_REMINDER] ?: true,
+                locationSharingEnabled = prefs[Keys.LOCATION_SHARING] ?: true,
+                sosCountdownSeconds = prefs[Keys.SOS_COUNTDOWN_SECS] ?: 5,
+                linkedFamilyMembers = prefs[Keys.LINKED_FAMILY_MEMBERS]?.toList().orEmpty(),
+                updatedByRole = prefs[Keys.UPDATED_BY_ROLE]?.let { raw ->
+                    runCatching { UserRole.valueOf(raw) }.getOrNull()
+                },
+                updatedAtMillis = prefs[Keys.UPDATED_AT_MILLIS] ?: 0L
+            )
+        }
+
+    override suspend fun saveConfig(config: RemoteElderlyConfig) {
+        context.saathiConfigDataStore.edit { prefs ->
+            prefs[Keys.ELDERLY_ID] = config.elderlyId
+            prefs[Keys.ELDERLY_NAME] = config.elderlyName
+            prefs[Keys.HONORIFIC_NAME] = config.honorificName
+            prefs[Keys.PAIRING_CODE] = config.pairingCode
+            prefs[Keys.PREFERRED_LANGUAGE] = config.preferredLanguage.code
+            prefs[Keys.TEXT_SIZE] = config.textSize.name
+            prefs[Keys.SIMPLIFIED_MODE] = config.simplifiedMode
+            prefs[Keys.VOICE_ASSISTANT_ENABLED] = config.voiceAssistantEnabled
+            prefs[Keys.ENABLED_SHORTCUTS] = config.enabledHomeShortcuts.map { it.name }.toSet()
+            prefs[Keys.SCAM_WARNINGS] = config.scamLinkWarnings
+            prefs[Keys.DAILY_REMINDER] = config.dailyCheckInReminder
+            prefs[Keys.LOCATION_SHARING] = config.locationSharingEnabled
+            prefs[Keys.SOS_COUNTDOWN_SECS] = config.sosCountdownSeconds
+            prefs[Keys.LINKED_FAMILY_MEMBERS] = config.linkedFamilyMembers.toSet()
+            if (config.updatedByRole != null) {
+                prefs[Keys.UPDATED_BY_ROLE] = config.updatedByRole.name
+            } else {
+                prefs.remove(Keys.UPDATED_BY_ROLE)
+            }
+            prefs[Keys.UPDATED_AT_MILLIS] = config.updatedAtMillis
+        }
+    }
+}

@@ -1,16 +1,22 @@
 package com.saathi.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,28 +27,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Contacts
-import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SettingsSuggest
+import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -55,21 +59,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.saathi.app.R
 import com.saathi.app.model.EmergencyAlert
-import com.saathi.app.model.FamilyContact
-import com.saathi.app.model.FamilyQuickAction
 import com.saathi.app.state.SaathiUiState
 import com.saathi.app.ui.components.ContactAvatarCircle
 import com.saathi.app.ui.components.SaathiSurfaceCard
-import com.saathi.app.ui.components.SaathiWordmarkHeader
-import com.saathi.app.ui.components.SectionHeader
 import com.saathi.app.ui.components.StatusPill
-import com.saathi.app.ui.theme.BorderSoft
 import com.saathi.app.ui.theme.CardWhite
 import com.saathi.app.ui.theme.CreamBackground
 import com.saathi.app.ui.theme.DeepTeal
@@ -80,7 +86,7 @@ import com.saathi.app.ui.theme.LightBlueAccent
 import com.saathi.app.ui.theme.SaathiTheme
 import com.saathi.app.ui.theme.SafeGreenAccent
 import com.saathi.app.ui.theme.SafeGreenBg
-import com.saathi.app.ui.theme.SoftCoralBg
+import com.saathi.app.ui.theme.SageWave
 import com.saathi.app.ui.theme.SoftMint
 import com.saathi.app.ui.theme.SoftMintAccent
 import com.saathi.app.ui.theme.TextPrimary
@@ -88,13 +94,25 @@ import com.saathi.app.ui.theme.TextSecondary
 import com.saathi.app.ui.theme.WarmAmberAccent
 import com.saathi.app.ui.theme.WarmAmberBg
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class FamilyTab {
+    HOME,
+    HISTORY,
+    SETTINGS
+}
+
+private enum class FamilySubPage {
+    NONE,
+    LOCATION,
+    ALERTS
+}
+
 @Composable
 fun FamilyDashboardScreen(
     state: SaathiUiState,
     onResolveAlert: (String) -> Unit,
-    onSetPrimaryEmergency: (String) -> Unit,
-    onAddFamilyContact: (name: String, relation: String, phone: String) -> Unit,
+    onOpenManageFather: () -> Unit,
+    onOpenCloseContacts: () -> Unit,
+    onLinkPairingCode: (String) -> Unit,
     onToggleLargeText: () -> Unit,
     onToggleAutoCheckLinks: () -> Unit,
     onToggleDailyReminder: () -> Unit,
@@ -103,7 +121,321 @@ fun FamilyDashboardScreen(
     onSwitchRole: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var activeSheet by remember { mutableStateOf<FamilyQuickAction?>(null) }
+    var selectedTab by remember { mutableStateOf(FamilyTab.HOME) }
+    var subPage by remember { mutableStateOf(FamilySubPage.NONE) }
+
+    BackHandler(enabled = subPage != FamilySubPage.NONE || selectedTab != FamilyTab.HOME) {
+        if (subPage != FamilySubPage.NONE) {
+            subPage = FamilySubPage.NONE
+        } else {
+            selectedTab = FamilyTab.HOME
+        }
+    }
+
+    when (subPage) {
+        FamilySubPage.LOCATION -> {
+            FamilyLocationView(
+                state = state,
+                onToggleLocationSharing = onToggleLocationSharing,
+                onBackClick = { subPage = FamilySubPage.NONE },
+                modifier = modifier
+            )
+            return
+        }
+
+        FamilySubPage.ALERTS -> {
+            FamilyAlertsView(
+                alerts = state.emergencyAlerts,
+                onResolveAlert = onResolveAlert,
+                onBackClick = { subPage = FamilySubPage.NONE },
+                modifier = modifier
+            )
+            return
+        }
+
+        FamilySubPage.NONE -> Unit
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = CreamBackground,
+        bottomBar = {
+            FamilyBottomNavBar(
+                selectedTab = selectedTab,
+                onSelectTab = { selectedTab = it }
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .statusBarsPadding()
+        ) {
+            when (selectedTab) {
+                FamilyTab.HOME -> FamilyHomeTabContent(
+                    state = state,
+                    onFatherCardClick = onOpenManageFather,
+                    onLocationClick = { subPage = FamilySubPage.LOCATION },
+                    onAlertsClick = { subPage = FamilySubPage.ALERTS },
+                    onContactsClick = onOpenCloseContacts,
+                    onRemoteSetupClick = onOpenManageFather,
+                    onSwitchRole = onSwitchRole
+                )
+
+                FamilyTab.HISTORY -> FamilyHistoryTabContent(state = state)
+
+                FamilyTab.SETTINGS -> FamilySettingsTabContent(
+                    state = state,
+                    onOpenManageFather = onOpenManageFather,
+                    onLinkPairingCode = onLinkPairingCode,
+                    onToggleLargeText = onToggleLargeText,
+                    onToggleAutoCheckLinks = onToggleAutoCheckLinks,
+                    onToggleDailyReminder = onToggleDailyReminder,
+                    onToggleLocationSharing = onToggleLocationSharing,
+                    onOpenDigitalGuard = onOpenDigitalGuard,
+                    onSwitchRole = onSwitchRole
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FamilyHomeTabContent(
+    state: SaathiUiState,
+    onFatherCardClick: () -> Unit,
+    onLocationClick: () -> Unit,
+    onAlertsClick: () -> Unit,
+    onContactsClick: () -> Unit,
+    onRemoteSetupClick: () -> Unit,
+    onSwitchRole: () -> Unit
+) {
+    val activeAlertCount = state.emergencyAlerts.count { !it.isResolved }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        // Header matching Screen 6: "Hi, Aarav!" + circular profile icon
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.family_greeting, state.familyNameInput),
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            )
+
+            Surface(
+                onClick = onSwitchRole,
+                modifier = Modifier.size(46.dp),
+                shape = CircleShape,
+                color = DeepTealContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = stringResource(R.string.settings_switch_role),
+                        tint = DeepTeal,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+        }
+
+        // Connected Elder Profile Card ("Appa • Online • Last active 2 min ago") -> Opens Manage Father's Saathi
+        SaathiSurfaceCard(
+            onClick = onFatherCardClick,
+            contentPadding = PaddingValues(18.dp),
+            cornerRadius = 24.dp,
+            elevation = 3.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ContactAvatarCircle(
+                    initials = "RS",
+                    backgroundColor = DeepTealContainer,
+                    contentColor = DeepTeal,
+                    size = 60.dp
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${state.remoteConfig.honorificName} (${state.remoteConfig.elderlyName})",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(SafeGreenAccent)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.family_online_status, state.elderlyProfile.lastActive),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = TextSecondary
+                            )
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.family_manage_father_cta) + " →",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = DeepTeal,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = DeepTeal,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
+
+        // 2x2 Quick Action Cards matching Screen 6: Location, Alerts, Contacts, Remote Setup
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            FamilyGridCard(
+                title = stringResource(R.string.family_location),
+                icon = Icons.Rounded.LocationOn,
+                iconTint = DeepTeal,
+                onClick = onLocationClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+            FamilyGridCard(
+                title = if (activeAlertCount > 0) {
+                    "${stringResource(R.string.family_alerts)} ($activeAlertCount)"
+                } else {
+                    stringResource(R.string.family_alerts)
+                },
+                icon = Icons.Rounded.Notifications,
+                iconTint = EmergencyRed,
+                onClick = onAlertsClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            FamilyGridCard(
+                title = stringResource(R.string.family_contacts),
+                icon = Icons.Rounded.Groups,
+                iconTint = DeepTeal,
+                onClick = onContactsClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+            FamilyGridCard(
+                title = stringResource(R.string.family_remote_setup),
+                icon = Icons.Rounded.Settings,
+                iconTint = DeepTeal,
+                onClick = onRemoteSetupClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+        }
+
+        // Latest Alert Summary Preview
+        val topAlert = state.emergencyAlerts.firstOrNull()
+        if (topAlert != null) {
+            AlertListRowCard(
+                alert = topAlert,
+                onClick = onAlertsClick
+            )
+        }
+    }
+}
+
+@Composable
+private fun FamilyGridCard(
+    title: String,
+    icon: ImageVector,
+    iconTint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    SaathiSurfaceCard(
+        onClick = onClick,
+        containerColor = CardWhite,
+        elevation = 3.dp,
+        cornerRadius = 24.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 18.dp),
+        modifier = modifier.heightIn(min = 142.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = iconTint,
+                modifier = Modifier.size(40.dp)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun FamilyLocationView(
+    state: SaathiUiState,
+    onToggleLocationSharing: () -> Unit,
+    onBackClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val mapsUrl = state.sosLocationState.mapsUrl
+    val locationLine = if (state.sosLocationState.mapsUrl != null) {
+        state.sosLocationState.statusMessage
+    } else {
+        state.elderlyProfile.city
+    }
 
     Column(
         modifier = modifier
@@ -111,708 +443,469 @@ fun FamilyDashboardScreen(
             .background(CreamBackground)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Top header row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        // Header matching Screen 7: "<  Location"
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
-            SaathiWordmarkHeader(compact = true)
-            Surface(
-                onClick = onSwitchRole,
-                shape = RoundedCornerShape(14.dp),
-                color = CardWhite,
-                border = BorderStroke(1.dp, BorderSoft),
-                shadowElevation = 1.dp
+            IconButton(
+                onClick = onBackClick,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(48.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SwapHoriz,
-                        contentDescription = "Switch role",
-                        tint = DeepTeal,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Switch Role",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = DeepTeal,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-            }
-        }
-
-        // Welcome Greeting
-        Column {
-            Text(
-                text = "Welcome back, Aarav",
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    color = TextPrimary,
-                    fontWeight = FontWeight.ExtraBold
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = TextPrimary,
+                    modifier = Modifier.size(28.dp)
                 )
-            )
-            Spacer(modifier = Modifier.height(2.dp))
+            }
             Text(
-                text = "Here is how ${state.elderlyProfile.honorificName} is doing today.",
-                style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary)
+                text = "Location",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                ),
+                modifier = Modifier.align(Alignment.Center)
             )
         }
 
-        // Connected Elderly Profile Card
-        SaathiSurfaceCard(
-            contentPadding = PaddingValues(20.dp),
-            borderColor = DeepTeal.copy(alpha = 0.25f),
-            elevation = 4.dp,
-            modifier = Modifier.fillMaxWidth()
+        // Map Visual + Floating Card matching Screen 7
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                drawRect(color = Color(0xFFECEBE4))
+
+                // Soft park blocks
+                drawRect(
+                    color = Color(0xFFDCEADF),
+                    topLeft = Offset(w * 0.08f, h * 0.14f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.34f, h * 0.22f)
+                )
+                drawRect(
+                    color = Color(0xFFDCEADF),
+                    topLeft = Offset(w * 0.60f, h * 0.50f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.30f, h * 0.24f)
+                )
+
+                // Clean map road grid
+                val roadColor = Color.White
+                val majorWidth = 18f
+                val minorWidth = 10f
+                drawLine(roadColor, Offset(0f, h * 0.28f), Offset(w, h * 0.42f), majorWidth)
+                drawLine(roadColor, Offset(w * 0.36f, 0f), Offset(w * 0.56f, h), majorWidth)
+                drawLine(roadColor, Offset(0f, h * 0.62f), Offset(w, h * 0.55f), minorWidth)
+                drawLine(roadColor, Offset(w * 0.18f, 0f), Offset(w * 0.14f, h), minorWidth)
+                drawLine(roadColor, Offset(w * 0.78f, 0f), Offset(w * 0.84f, h), minorWidth)
+
+                // Accuracy halo centered at pin
+                val center = Offset(w * 0.50f, h * 0.40f)
+                drawCircle(
+                    color = SoftMintAccent.copy(alpha = 0.20f),
+                    radius = w * 0.22f,
+                    center = center
+                )
+            }
+
+            // Red Location Pin centered in accuracy ring
+            Icon(
+                imageVector = Icons.Rounded.LocationOn,
+                contentDescription = "Appa's Location Pin",
+                tint = EmergencyRed,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 185.dp)
+                    .size(56.dp)
+            )
+
+            // Floating bottom Location card matching Screen 7
+            SaathiSurfaceCard(
+                contentPadding = PaddingValues(18.dp),
+                cornerRadius = 24.dp,
+                elevation = 6.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 20.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    ContactAvatarCircle(
-                        initials = "RS",
-                        backgroundColor = DeepTealContainer,
-                        contentColor = DeepTeal,
-                        size = 66.dp,
-                        isAvailable = state.elderlyProfile.isConnected
-                    )
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = state.elderlyProfile.fullName,
+                            text = "Appa's Location",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "${state.elderlyProfile.age} yrs • ${state.elderlyProfile.city}",
-                            style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                            text = locationLine,
+                            style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary)
+                        )
+                        Text(
+                            text = if (state.remoteSettings.locationSharingEnabled) {
+                                state.elderlyProfile.locationUpdatedAt
+                            } else {
+                                "Sharing paused"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
                         )
                     }
-                }
 
-                StatusPill(
-                    text = if (state.elderlyProfile.isConnected) "Connected" else "Offline",
-                    backgroundColor = if (state.elderlyProfile.isConnected) SafeGreenBg else SoftCoralBg,
-                    contentColor = if (state.elderlyProfile.isConnected) SafeGreenAccent else EmergencyRed
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ProfileMetricChip(
-                    icon = Icons.Rounded.Schedule,
-                    label = state.elderlyProfile.lastActive,
-                    bg = CreamBackground,
-                    tint = DeepTeal,
-                    modifier = Modifier.weight(1.3f)
-                )
-                ProfileMetricChip(
-                    icon = Icons.Rounded.BatteryChargingFull,
-                    label = "${state.elderlyProfile.batteryPercent}%",
-                    bg = SoftMint,
-                    tint = SoftMintAccent,
-                    modifier = Modifier.weight(0.7f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (state.hasCheckedInToday) SafeGreenBg else WarmAmberBg)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = if (state.hasCheckedInToday) Icons.Rounded.CheckCircle else Icons.Rounded.Favorite,
-                        contentDescription = null,
-                        tint = if (state.hasCheckedInToday) SafeGreenAccent else WarmAmberAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (state.hasCheckedInToday) {
-                            "Daily Check-in completed at ${state.lastCheckInTime}"
-                        } else {
-                            "Daily Check-in: Waiting for morning tap"
+                    Surface(
+                        onClick = {
+                            val targetUrl = mapsUrl ?: "https://maps.google.com/?q=Thrissur,Kerala"
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
                         },
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            color = if (state.hasCheckedInToday) SafeGreenAccent else WarmAmberAccent
-                        )
-                    )
+                        modifier = Modifier.size(48.dp),
+                        shape = CircleShape,
+                        color = SoftMint
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.NearMe,
+                                contentDescription = "Open in Maps",
+                                tint = DeepTeal,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
-
-        // Quick Actions (2x2 Grid)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionHeader(title = "Quick Actions")
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                FamilyQuickActionTile(
-                    title = "Manage Contacts",
-                    subtitle = "${state.familyContacts.size} trusted people",
-                    icon = Icons.Rounded.Contacts,
-                    bg = SoftMint,
-                    tint = SoftMintAccent,
-                    onClick = { activeSheet = FamilyQuickAction.MANAGE_CONTACTS },
-                    modifier = Modifier.weight(1f)
-                )
-                FamilyQuickActionTile(
-                    title = "Remote Setup",
-                    subtitle = "Text, guard & reminders",
-                    icon = Icons.Rounded.SettingsSuggest,
-                    bg = LightBlue,
-                    tint = LightBlueAccent,
-                    onClick = { activeSheet = FamilyQuickAction.REMOTE_SETUP },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                FamilyQuickActionTile(
-                    title = "Daily Pulse",
-                    subtitle = if (state.hasCheckedInToday) "Checked in today" else "View 5-day log",
-                    icon = Icons.Rounded.Favorite,
-                    bg = WarmAmberBg,
-                    tint = WarmAmberAccent,
-                    onClick = { activeSheet = FamilyQuickAction.DAILY_PULSE },
-                    modifier = Modifier.weight(1f)
-                )
-                FamilyQuickActionTile(
-                    title = "Location",
-                    subtitle = if (state.remoteSettings.locationSharingEnabled) "Live GPS On" else "Sharing paused",
-                    icon = Icons.Rounded.LocationOn,
-                    bg = DeepTealContainer,
-                    tint = DeepTeal,
-                    onClick = { activeSheet = FamilyQuickAction.LOCATION },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Emergency Alerts Section
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionHeader(
-                title = "Emergency Alerts",
-                actionText = "Check Link",
-                onActionClick = onOpenDigitalGuard
-            )
-
-            state.emergencyAlerts.forEach { alert ->
-                EmergencyAlertCard(
-                    alert = alert,
-                    onResolve = { onResolveAlert(alert.id) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-    }
-
-    when (activeSheet) {
-        FamilyQuickAction.MANAGE_CONTACTS -> {
-            ModalBottomSheet(
-                onDismissRequest = { activeSheet = null },
-                containerColor = CreamBackground,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-            ) {
-                ManageContactsSheet(
-                    contacts = state.familyContacts,
-                    onSetPrimaryEmergency = onSetPrimaryEmergency,
-                    onAddContact = onAddFamilyContact,
-                    onClose = { activeSheet = null }
-                )
-            }
-        }
-
-        FamilyQuickAction.REMOTE_SETUP -> {
-            ModalBottomSheet(
-                onDismissRequest = { activeSheet = null },
-                containerColor = CreamBackground,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-            ) {
-                RemoteSetupSheet(
-                    state = state,
-                    onToggleLargeText = onToggleLargeText,
-                    onToggleAutoCheckLinks = onToggleAutoCheckLinks,
-                    onToggleDailyReminder = onToggleDailyReminder,
-                    onToggleLocationSharing = onToggleLocationSharing,
-                    onClose = { activeSheet = null }
-                )
-            }
-        }
-
-        FamilyQuickAction.DAILY_PULSE -> {
-            ModalBottomSheet(
-                onDismissRequest = { activeSheet = null },
-                containerColor = CreamBackground,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-            ) {
-                DailyPulseSheet(
-                    state = state,
-                    onClose = { activeSheet = null }
-                )
-            }
-        }
-
-        FamilyQuickAction.LOCATION -> {
-            ModalBottomSheet(
-                onDismissRequest = { activeSheet = null },
-                containerColor = CreamBackground,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-            ) {
-                LocationSheet(
-                    state = state,
-                    onToggleLocationSharing = onToggleLocationSharing,
-                    onClose = { activeSheet = null }
-                )
-            }
-        }
-
-        null -> Unit
     }
 }
 
 @Composable
-private fun ProfileMetricChip(
-    icon: ImageVector,
-    label: String,
-    bg: Color,
-    tint: Color,
+private fun FamilyAlertsView(
+    alerts: List<EmergencyAlert>,
+    onResolveAlert: (String) -> Unit,
+    onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(bg)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .fillMaxSize()
+            .background(CreamBackground)
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                color = TextPrimary,
-                fontWeight = FontWeight.SemiBold
+        // Header matching Screen 8: "<  Alerts"
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+        ) {
+            IconButton(
+                onClick = onBackClick,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = TextPrimary,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Text(
+                text = "Alerts",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                ),
+                modifier = Modifier.align(Alignment.Center)
             )
-        )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            alerts.forEach { alert ->
+                AlertListRowCard(
+                    alert = alert,
+                    onClick = {
+                        if (!alert.isResolved) onResolveAlert(alert.id)
+                    }
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun FamilyQuickActionTile(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    bg: Color,
-    tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun AlertListRowCard(
+    alert: EmergencyAlert,
+    onClick: () -> Unit
 ) {
+    val isCriticalActive = alert.isCritical && !alert.isResolved
+    val badgeColor = when {
+        isCriticalActive -> EmergencyRed
+        alert.isResolved -> SafeGreenAccent
+        else -> WarmAmberAccent
+    }
+
     SaathiSurfaceCard(
         onClick = onClick,
-        contentPadding = PaddingValues(16.dp),
-        elevation = 3.dp,
-        modifier = modifier.height(132.dp)
+        containerColor = CardWhite,
+        cornerRadius = 22.dp,
+        elevation = 2.dp,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(bg),
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(badgeColor),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = tint,
-                    modifier = Modifier.size(26.dp)
-                )
+                if (isCriticalActive) {
+                    Text(
+                        text = "SOS",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
             }
-            Column {
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = title,
+                    text = alert.title,
                     style = MaterialTheme.typography.titleMedium.copy(
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
                 )
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmergencyAlertCard(
-    alert: EmergencyAlert,
-    onResolve: () -> Unit
-) {
-    val bgColor = when {
-        alert.isCritical && !alert.isResolved -> SoftCoralBg
-        !alert.isResolved -> WarmAmberBg.copy(alpha = 0.7f)
-        else -> CardWhite
-    }
-    val accentColor = when {
-        alert.isCritical && !alert.isResolved -> EmergencyRed
-        !alert.isResolved -> WarmAmberAccent
-        else -> SafeGreenAccent
-    }
-    val icon = when {
-        alert.isCritical && !alert.isResolved -> Icons.Rounded.NotificationsActive
-        !alert.isResolved -> Icons.Rounded.Warning
-        else -> Icons.Rounded.Shield
-    }
-
-    SaathiSurfaceCard(
-        containerColor = bgColor,
-        borderColor = if (alert.isResolved) BorderSoft else accentColor.copy(alpha = 0.4f),
-        contentPadding = PaddingValues(16.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = alert.title,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = alert.timestamp,
-                        style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = alert.detail,
+                    text = alert.timestamp,
                     style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
                 )
-
-                if (!alert.isResolved) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = onResolve,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "Mark Resolved",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                        }
-                        if (alert.isCritical) {
-                            OutlinedButton(
-                                onClick = onResolve,
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Call,
-                                    contentDescription = null,
-                                    tint = EmergencyRed,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Call Now",
-                                    style = MaterialTheme.typography.labelMedium.copy(color = EmergencyRed)
-                                )
-                            }
-                        }
-                    }
-                }
             }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = TextSecondary,
+                modifier = Modifier.size(26.dp)
+            )
         }
     }
 }
 
 @Composable
-private fun ManageContactsSheet(
-    contacts: List<FamilyContact>,
-    onSetPrimaryEmergency: (String) -> Unit,
-    onAddContact: (name: String, relation: String, phone: String) -> Unit,
-    onClose: () -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var relation by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var showAddForm by remember { mutableStateOf(false) }
-
+private fun FamilyHistoryTabContent(state: SaathiUiState) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp, vertical = 10.dp)
-            .navigationBarsPadding(),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Manage Trusted Contacts",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
+        Text(
+            text = "Daily Check-in History",
+            style = MaterialTheme.typography.headlineMedium.copy(
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold
             )
-            OutlinedButton(
-                onClick = { showAddForm = !showAddForm },
-                shape = RoundedCornerShape(12.dp)
+        )
+
+        state.dailyPulseHistory.forEach { entry ->
+            SaathiSurfaceCard(
+                contentPadding = PaddingValues(16.dp),
+                cornerRadius = 22.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PersonAdd,
-                    contentDescription = null,
-                    tint = DeepTeal,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (showAddForm) "Cancel" else "Add")
-            }
-        }
-
-        if (showAddForm) {
-            SaathiSurfaceCard(contentPadding = PaddingValues(14.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Full Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = relation,
-                    onValueChange = { relation = it },
-                    label = { Text("Relation (e.g. Niece, Neighbour)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    label = { Text("Phone Number") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Button(
-                    onClick = {
-                        onAddContact(name, relation, phone)
-                        name = ""
-                        relation = ""
-                        phone = ""
-                        showAddForm = false
-                    },
-                    enabled = name.isNotBlank() && phone.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
-                ) {
-                    Text("Save Contact to Ramesh ji's Home")
-                }
-            }
-        }
-
-        contacts.forEach { contact ->
-            SaathiSurfaceCard(contentPadding = PaddingValues(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        ContactAvatarCircle(
-                            initials = contact.initials,
-                            backgroundColor = contact.avatarBg,
-                            contentColor = contact.avatarTint,
-                            size = 46.dp,
-                            isAvailable = contact.isAvailable,
-                            isPrimaryEmergency = contact.isPrimaryEmergency
+                    Column {
+                        Text(
+                            text = entry.dayLabel,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = contact.name,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                            Text(
-                                text = "${contact.relation} • ${contact.phone}",
-                                style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
-                            )
-                        }
-                    }
-
-                    if (contact.isPrimaryEmergency) {
-                        StatusPill(
-                            text = "Primary SOS",
-                            backgroundColor = WarmAmberBg,
-                            contentColor = WarmAmberAccent,
-                            showDot = false
+                        Text(
+                            text = entry.note,
+                            style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
                         )
-                    } else {
-                        OutlinedButton(
-                            onClick = { onSetPrimaryEmergency(contact.id) },
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Star,
-                                contentDescription = null,
-                                tint = DeepTeal,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Make Primary", style = MaterialTheme.typography.labelMedium)
-                        }
                     }
+                    StatusPill(
+                        text = entry.timeLabel,
+                        backgroundColor = if (entry.checkedIn) SafeGreenBg else WarmAmberBg,
+                        contentColor = if (entry.checkedIn) SafeGreenAccent else WarmAmberAccent
+                    )
                 }
             }
         }
-
-        OutlinedButton(
-            onClick = onClose,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text("Done")
-        }
-        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun RemoteSetupSheet(
+private fun FamilySettingsTabContent(
     state: SaathiUiState,
+    onOpenManageFather: () -> Unit,
+    onLinkPairingCode: (String) -> Unit,
     onToggleLargeText: () -> Unit,
     onToggleAutoCheckLinks: () -> Unit,
     onToggleDailyReminder: () -> Unit,
     onToggleLocationSharing: () -> Unit,
-    onClose: () -> Unit
+    onOpenDigitalGuard: () -> Unit,
+    onSwitchRole: () -> Unit
 ) {
+    var pairingCodeInput by remember { mutableStateOf(state.remoteConfig.pairingCode) }
+
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 22.dp, vertical = 10.dp)
-            .navigationBarsPadding(),
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Remote Phone Setup",
-            style = MaterialTheme.typography.headlineSmall.copy(
+            text = stringResource(R.string.family_remote_setup),
+            style = MaterialTheme.typography.headlineMedium.copy(
                 color = TextPrimary,
                 fontWeight = FontWeight.Bold
             )
         )
-        Text(
-            text = "Changes update ${state.elderlyProfile.honorificName}'s phone automatically.",
-            style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
-        )
 
-        RemoteSwitchRow("Extra Large Text", state.remoteSettings.largeTextEnabled, onToggleLargeText)
-        RemoteSwitchRow("Auto-Warn on Scam Links", state.remoteSettings.autoCheckSuspiciousLinks, onToggleAutoCheckLinks)
-        RemoteSwitchRow("8:30 AM Daily Check-in Reminder", state.remoteSettings.dailyCheckInReminder, onToggleDailyReminder)
-        RemoteSwitchRow("Share Live Location", state.remoteSettings.locationSharingEnabled, onToggleLocationSharing)
-
-        OutlinedButton(
-            onClick = onClose,
+        Button(
+            onClick = onOpenManageFather,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(16.dp)
+                .height(56.dp),
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
         ) {
-            Text("Done")
+            Text(
+                text = stringResource(R.string.family_manage_father_cta),
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
         }
-        Spacer(modifier = Modifier.height(8.dp))
+
+        // Secure Pairing Card
+        SaathiSurfaceCard(
+            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = stringResource(R.string.family_pair_title),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = pairingCodeInput,
+                onValueChange = { pairingCodeInput = it },
+                label = { Text(stringResource(R.string.family_pair_hint)) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = { onLinkPairingCode(pairingCodeInput) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+            ) {
+                Text(stringResource(R.string.family_pair_button), color = Color.White)
+            }
+            if (state.pairingStatusMessage != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = state.pairingStatusMessage,
+                    style = MaterialTheme.typography.bodySmall.copy(color = DeepTeal)
+                )
+            }
+        }
+
+        RemoteSwitchCard(stringResource(R.string.settings_large_text), state.remoteSettings.largeTextEnabled, onToggleLargeText)
+        RemoteSwitchCard(stringResource(R.string.settings_scam_warn), state.remoteSettings.autoCheckSuspiciousLinks, onToggleAutoCheckLinks)
+        RemoteSwitchCard(stringResource(R.string.settings_daily_reminder), state.remoteSettings.dailyCheckInReminder, onToggleDailyReminder)
+        RemoteSwitchCard(stringResource(R.string.settings_location_sharing), state.remoteSettings.locationSharingEnabled, onToggleLocationSharing)
+
+        SaathiSurfaceCard(
+            onClick = onOpenDigitalGuard,
+            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Shield, contentDescription = null, tint = DeepTeal, modifier = Modifier.size(26.dp))
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(stringResource(R.string.home_digital_guard), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Text(stringResource(R.string.guard_subheader), style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary))
+                }
+            }
+        }
+
+        Button(
+            onClick = onSwitchRole,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+        ) {
+            Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = Color.White)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(stringResource(R.string.settings_switch_role), color = Color.White, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
 @Composable
-private fun RemoteSwitchRow(
+private fun RemoteSwitchCard(
     title: String,
     checked: Boolean,
     onToggle: () -> Unit
 ) {
-    SaathiSurfaceCard(onClick = onToggle, contentPadding = PaddingValues(14.dp)) {
+    SaathiSurfaceCard(onClick = onToggle, contentPadding = PaddingValues(16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -832,138 +925,67 @@ private fun RemoteSwitchRow(
 }
 
 @Composable
-private fun DailyPulseSheet(
-    state: SaathiUiState,
-    onClose: () -> Unit
+private fun FamilyBottomNavBar(
+    selectedTab: FamilyTab,
+    onSelectTab: (FamilyTab) -> Unit
 ) {
-    Column(
+    Surface(
+        color = CardWhite,
+        shadowElevation = 8.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 22.dp, vertical = 10.dp)
-            .navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .navigationBarsPadding()
     ) {
-        Text(
-            text = "Daily Pulse History",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                color = TextPrimary,
-                fontWeight = FontWeight.Bold
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val items = listOf(
+                Triple(FamilyTab.HOME, stringResource(R.string.nav_home), Icons.Rounded.Home),
+                Triple(FamilyTab.HISTORY, stringResource(R.string.family_history), Icons.Rounded.History),
+                Triple(FamilyTab.SETTINGS, stringResource(R.string.nav_settings), Icons.Rounded.Settings)
             )
-        )
-        state.dailyPulseHistory.forEach { entry ->
-            SaathiSurfaceCard(contentPadding = PaddingValues(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+            items.forEach { (tab, label, icon) ->
+                val selected = selectedTab == tab
+                Surface(
+                    onClick = { onSelectTab(tab) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (selected) DeepTeal else Color.Transparent,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Column {
-                        Text(
-                            text = entry.dayLabel,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = if (selected) Color.White else TextSecondary,
+                            modifier = Modifier.size(24.dp)
                         )
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = entry.note,
-                            style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                            text = label,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                color = if (selected) Color.White else TextSecondary,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
                         )
                     }
-                    StatusPill(
-                        text = entry.timeLabel,
-                        backgroundColor = if (entry.checkedIn) SafeGreenBg else WarmAmberBg,
-                        contentColor = if (entry.checkedIn) SafeGreenAccent else WarmAmberAccent
-                    )
                 }
             }
         }
-        OutlinedButton(
-            onClick = onClose,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text("Close")
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun LocationSheet(
-    state: SaathiUiState,
-    onToggleLocationSharing: () -> Unit,
-    onClose: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 22.dp, vertical = 10.dp)
-            .navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Text(
-            text = "${state.elderlyProfile.honorificName}'s Location",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                color = TextPrimary,
-                fontWeight = FontWeight.Bold
-            )
-        )
-
-        SaathiSurfaceCard(
-            containerColor = LightBlue.copy(alpha = 0.6f),
-            borderColor = LightBlueAccent.copy(alpha = 0.3f),
-            contentPadding = PaddingValues(18.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(LightBlueAccent),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.LocationOn,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-                Column {
-                    Text(
-                        text = state.elderlyProfile.locationAddress,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = state.elderlyProfile.locationUpdatedAt,
-                        style = MaterialTheme.typography.bodySmall.copy(color = LightBlueAccent)
-                    )
-                }
-            }
-        }
-
-        RemoteSwitchRow(
-            title = "Live Location Sharing Enabled",
-            checked = state.remoteSettings.locationSharingEnabled,
-            onToggle = onToggleLocationSharing
-        )
-
-        OutlinedButton(
-            onClick = onClose,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text("Close")
-        }
-        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
@@ -974,8 +996,9 @@ private fun FamilyDashboardPreview() {
         FamilyDashboardScreen(
             state = SaathiUiState(),
             onResolveAlert = {},
-            onSetPrimaryEmergency = {},
-            onAddFamilyContact = { _, _, _ -> },
+            onOpenManageFather = {},
+            onOpenCloseContacts = {},
+            onLinkPairingCode = {},
             onToggleLargeText = {},
             onToggleAutoCheckLinks = {},
             onToggleDailyReminder = {},

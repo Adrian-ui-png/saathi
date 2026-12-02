@@ -1,16 +1,76 @@
 package com.saathi.app.model
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.saathi.app.ui.theme.DeepTeal
 import com.saathi.app.ui.theme.DeepTealContainer
 import com.saathi.app.ui.theme.LightBlue
+import com.saathi.app.ui.theme.LightBlueAccent
 import com.saathi.app.ui.theme.SoftCoralBg
 import com.saathi.app.ui.theme.SoftMint
+import com.saathi.app.ui.theme.SoftMintAccent
+import com.saathi.app.ui.theme.WarmAmberAccent
 import com.saathi.app.ui.theme.WarmAmberBg
 
 enum class UserRole {
     SENIOR,
     FAMILY
 }
+
+enum class AppLanguage(val code: String, val nativeLabel: String) {
+    ENGLISH("en", "English"),
+    MALAYALAM("ml", "മലയാളം"),
+    HINDI("hi", "हिन्दी");
+
+    companion object {
+        fun fromCode(code: String?): AppLanguage =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: ENGLISH
+    }
+}
+
+enum class ElderlyTextSize(val scaleFactor: Float) {
+    NORMAL(1.0f),
+    LARGE(1.15f),
+    EXTRA_LARGE(1.30f);
+
+    companion object {
+        fun fromString(raw: String?): ElderlyTextSize =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: LARGE
+    }
+}
+
+enum class HomeShortcutOption {
+    CALL_FAMILY,
+    MY_CONTACTS,
+    MY_APPS,
+    TALK_TO_SAATHI,
+    DAILY_CHECKIN,
+    DIGITAL_GUARD;
+
+    companion object {
+        val defaultAll: Set<HomeShortcutOption> = entries.toSet()
+    }
+}
+
+@Immutable
+data class RemoteElderlyConfig(
+    val elderlyId: String = "default-appa-profile",
+    val elderlyName: String = "Ramesh Sharma",
+    val honorificName: String = "Appa",
+    val pairingCode: String = "SAATHI-7429",
+    val preferredLanguage: AppLanguage = AppLanguage.ENGLISH,
+    val textSize: ElderlyTextSize = ElderlyTextSize.LARGE,
+    val simplifiedMode: Boolean = false,
+    val voiceAssistantEnabled: Boolean = true,
+    val enabledHomeShortcuts: Set<HomeShortcutOption> = HomeShortcutOption.defaultAll,
+    val scamLinkWarnings: Boolean = true,
+    val dailyCheckInReminder: Boolean = true,
+    val locationSharingEnabled: Boolean = true,
+    val sosCountdownSeconds: Int = 5,
+    val linkedFamilyMembers: List<String> = emptyList(),
+    val updatedByRole: UserRole? = null,
+    val updatedAtMillis: Long = 0L
+)
 
 enum class SeniorTab {
     HOME,
@@ -31,25 +91,93 @@ enum class FamilyQuickAction {
     LOCATION
 }
 
-data class FamilyContact(
+enum class ContactRelationship(val label: String) {
+    SON("Son"),
+    DAUGHTER("Daughter"),
+    SPOUSE("Spouse"),
+    RELATIVE("Relative"),
+    FRIEND("Friend"),
+    OTHER("Other");
+
+    companion object {
+        fun fromString(raw: String?): ContactRelationship =
+            entries.firstOrNull { it.name == raw || it.label.equals(raw, ignoreCase = true) } ?: OTHER
+    }
+}
+
+@Immutable
+data class CloseContact(
     val id: String,
     val name: String,
-    val relation: String,
     val phone: String,
-    val initials: String,
-    val avatarBg: Color,
-    val avatarTint: Color,
-    val isPrimaryEmergency: Boolean = false,
-    val isAvailable: Boolean = true
+    val relationship: ContactRelationship,
+    val photoUri: String? = null
+) {
+    val initials: String
+        get() = name.trim()
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .take(2)
+            .joinToString("") { it.first().uppercaseChar().toString() }
+            .ifEmpty { "SC" }
+
+    val avatarColors: Pair<Color, Color>
+        get() = when (relationship) {
+            ContactRelationship.SON -> DeepTealContainer to DeepTeal
+            ContactRelationship.DAUGHTER -> SoftMint to SoftMintAccent
+            ContactRelationship.SPOUSE -> SoftCoralBg to Color(0xFF9E2B27)
+            ContactRelationship.RELATIVE -> LightBlue to LightBlueAccent
+            ContactRelationship.FRIEND -> WarmAmberBg to WarmAmberAccent
+            ContactRelationship.OTHER -> Color(0xFFEDE7F6) to Color(0xFF563D82)
+        }
+}
+
+enum class SmsDeliveryStatus(val label: String) {
+    PENDING("Preparing"),
+    SUBMITTED("Submitted"),
+    SENT("Sent"),
+    DELIVERED("Delivered"),
+    FAILED("Failed")
+}
+
+@Immutable
+data class SosRecipientStatus(
+    val contactId: String,
+    val contactName: String,
+    val phone: String,
+    val relationship: String,
+    val status: SmsDeliveryStatus,
+    val statusDetail: String,
+    val attemptId: String,
+    val isPermissionError: Boolean = false,
+    val totalParts: Int = 1,
+    val sentPartsSuccess: Int = 0,
+    val deliveredPartsSuccess: Int = 0
 )
 
-data class ElderlyAppShortcut(
-    val id: String,
-    val name: String,
-    val subtitle: String,
-    val bgColor: Color,
-    val iconTint: Color
+enum class SosLocationStatus {
+    IDLE,
+    FETCHING,
+    ATTACHED,
+    PERMISSION_DENIED,
+    GPS_DISABLED,
+    UNAVAILABLE
+}
+
+@Immutable
+data class SosLocationState(
+    val status: SosLocationStatus = SosLocationStatus.IDLE,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val mapsUrl: String? = null,
+    val statusMessage: String = "Location ready"
 )
+
+enum class SosPhase {
+    IDLE,
+    COUNTDOWN,
+    ACTIVE
+}
 
 data class LinkSafetyResult(
     val input: String,
@@ -103,111 +231,8 @@ object SaathiSampleData {
         isConnected = true,
         lastActive = "Active 2 mins ago",
         batteryPercent = 84,
-        locationAddress = "12th Main Road, HAL 2nd Stage, Indiranagar, Bengaluru",
-        locationUpdatedAt = "Updated just now"
-    )
-
-    val familyContacts = listOf(
-        FamilyContact(
-            id = "c1",
-            name = "Aarav Sharma",
-            relation = "Son",
-            phone = "+91 98450 11234",
-            initials = "AS",
-            avatarBg = DeepTealContainer,
-            avatarTint = Color(0xFF0E5A57),
-            isPrimaryEmergency = true,
-            isAvailable = true
-        ),
-        FamilyContact(
-            id = "c2",
-            name = "Meera Nair",
-            relation = "Daughter",
-            phone = "+91 98201 44519",
-            initials = "MN",
-            avatarBg = SoftMint,
-            avatarTint = Color(0xFF1F6E4C),
-            isPrimaryEmergency = false,
-            isAvailable = true
-        ),
-        FamilyContact(
-            id = "c3",
-            name = "Dr. Kavita Rao",
-            relation = "Family Doctor",
-            phone = "+91 80 2528 3310",
-            initials = "KR",
-            avatarBg = LightBlue,
-            avatarTint = Color(0xFF215B8F),
-            isPrimaryEmergency = false,
-            isAvailable = true
-        ),
-        FamilyContact(
-            id = "c4",
-            name = "Sunita Verma",
-            relation = "Neighbour",
-            phone = "+91 97400 78921",
-            initials = "SV",
-            avatarBg = WarmAmberBg,
-            avatarTint = Color(0xFF9C5500),
-            isPrimaryEmergency = false,
-            isAvailable = true
-        ),
-        FamilyContact(
-            id = "c5",
-            name = "Kabir Sharma",
-            relation = "Grandson",
-            phone = "+91 99001 66210",
-            initials = "KS",
-            avatarBg = SoftCoralBg,
-            avatarTint = Color(0xFF9E2B27),
-            isPrimaryEmergency = false,
-            isAvailable = false
-        )
-    )
-
-    val appShortcuts = listOf(
-        ElderlyAppShortcut(
-            id = "phone",
-            name = "Phone",
-            subtitle = "Make a call",
-            bgColor = SoftMint,
-            iconTint = Color(0xFF1A7A48)
-        ),
-        ElderlyAppShortcut(
-            id = "whatsapp",
-            name = "Messages",
-            subtitle = "Family chat",
-            bgColor = DeepTealContainer,
-            iconTint = Color(0xFF0E5A57)
-        ),
-        ElderlyAppShortcut(
-            id = "youtube",
-            name = "Bhajans & TV",
-            subtitle = "Watch videos",
-            bgColor = SoftCoralBg,
-            iconTint = Color(0xFFB3261E)
-        ),
-        ElderlyAppShortcut(
-            id = "photos",
-            name = "Family Photos",
-            subtitle = "Saved albums",
-            bgColor = LightBlue,
-            iconTint = Color(0xFF24639A)
-        ),
-        ElderlyAppShortcut(
-            id = "camera",
-            name = "Camera",
-            subtitle = "Take a photo",
-            bgColor = WarmAmberBg,
-            iconTint = Color(0xFFB26200)
-        ),
-        ElderlyAppShortcut(
-            id = "magnifier",
-            name = "Reading Zoom",
-            subtitle = "Read small print",
-            bgColor = Color(0xFFEDE7F6),
-            iconTint = Color(0xFF563D82)
-        )
+        locationAddress = "Waiting for live GPS fix",
+        locationUpdatedAt = "On SOS trigger"
     )
 
     val initialAlerts = listOf(
@@ -233,7 +258,7 @@ object SaathiSampleData {
         DailyPulseEntry("Today", false, "Pending", "Morning reminder sent"),
         DailyPulseEntry("Yesterday", true, "8:12 AM", "Feeling good after walk"),
         DailyPulseEntry("Mon", true, "8:05 AM", "Checked in on time"),
-        DailyPulseEntry("Sun", true, "8:40 AM", "Video call with Meera"),
+        DailyPulseEntry("Sun", true, "8:40 AM", "Video call with family"),
         DailyPulseEntry("Sat", true, "7:58 AM", "Checked in on time")
     )
 

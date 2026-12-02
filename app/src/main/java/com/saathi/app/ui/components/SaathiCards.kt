@@ -30,8 +30,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.saathi.app.ui.theme.BorderSoft
 import com.saathi.app.ui.theme.CardWhite
 import com.saathi.app.ui.theme.DeepTeal
@@ -112,7 +114,12 @@ fun StatusPill(
         }
         Text(
             text = text,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
                 color = contentColor,
                 fontWeight = FontWeight.SemiBold
             )

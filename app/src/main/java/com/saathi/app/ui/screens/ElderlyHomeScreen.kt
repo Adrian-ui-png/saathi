@@ -1,52 +1,67 @@
 package com.saathi.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.HomeWork
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -66,17 +81,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.saathi.app.model.FamilyContact
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.saathi.app.R
+import com.saathi.app.launcher.LauncherHelper
+import com.saathi.app.model.AppLanguage
+import com.saathi.app.model.CloseContact
+import com.saathi.app.model.ElderlyTextSize
+import com.saathi.app.model.HomeShortcutOption
 import com.saathi.app.model.SeniorTab
+import com.saathi.app.model.SosPhase
 import com.saathi.app.state.SaathiUiState
 import com.saathi.app.ui.components.ContactAvatarCircle
-import com.saathi.app.ui.components.FamilyShortcutTile
 import com.saathi.app.ui.components.SaathiSurfaceCard
-import com.saathi.app.ui.components.SectionHeader
 import com.saathi.app.ui.components.SosHeroBannerButton
 import com.saathi.app.ui.components.StatusPill
 import com.saathi.app.ui.theme.BorderSoft
@@ -91,26 +116,32 @@ import com.saathi.app.ui.theme.SafeGreenAccent
 import com.saathi.app.ui.theme.SafeGreenBg
 import com.saathi.app.ui.theme.SoftMint
 import com.saathi.app.ui.theme.SoftMintAccent
+import com.saathi.app.ui.theme.SunGold
 import com.saathi.app.ui.theme.TextPrimary
 import com.saathi.app.ui.theme.TextSecondary
 import com.saathi.app.ui.theme.WarmAmberAccent
 import com.saathi.app.ui.theme.WarmAmberBg
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ElderlyHomeScreen(
     state: SaathiUiState,
     onSelectTab: (SeniorTab) -> Unit,
-    onOpenSos: () -> Unit,
+    onStartSosCountdown: () -> Unit,
+    onCancelSosCountdown: () -> Unit,
+    onOpenSosStatus: () -> Unit,
+    onOpenCloseContacts: () -> Unit,
     onOpenMyApps: () -> Unit,
     onOpenDigitalGuard: () -> Unit,
     onDailyCheckIn: () -> Unit,
-    onCallContact: (FamilyContact) -> Unit,
+    onRequestAssistance: () -> Unit,
+    onDismissFamilyUpdatedBanner: () -> Unit,
+    onCallContact: (CloseContact) -> Unit,
+    onPermissionsUpdated: () -> Unit,
     onSetDefaultLauncher: () -> Unit,
     onOpenSystemSettings: () -> Unit,
-    onToggleLargeText: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onSelectTextSize: (ElderlyTextSize) -> Unit,
     onToggleAutoCheckLinks: () -> Unit,
     onToggleDailyReminder: () -> Unit,
     onToggleLocationSharing: () -> Unit,
@@ -118,11 +149,66 @@ fun ElderlyHomeScreen(
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var showVoiceSheet by remember { mutableStateOf(false) }
-    var voiceReply by remember { mutableStateOf("Tap a question below or speak naturally.") }
+    var showSmsPermissionDialog by remember { mutableStateOf(false) }
+    var startSosAfterPermission by remember { mutableStateOf(false) }
+    val defaultVoiceReply = stringResource(R.string.voice_initial_reply)
+    var voiceReply by remember(defaultVoiceReply) { mutableStateOf(defaultVoiceReply) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Act as a real Android Home Launcher: Back from Contacts/Settings returns to Home; Back on Home stays on Home.
+    val sosPermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        onPermissionsUpdated()
+        val smsGranted = results[Manifest.permission.SEND_SMS] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+        val launchedFromSos = startSosAfterPermission
+        startSosAfterPermission = false
+
+        if (smsGranted) {
+            showSmsPermissionDialog = false
+            if (launchedFromSos) {
+                onStartSosCountdown()
+            }
+        } else {
+            showSmsPermissionDialog = true
+        }
+    }
+
+    val requestAllSosPermissions: (Boolean) -> Unit = { launchCountdownOnSuccess ->
+        startSosAfterPermission = launchCountdownOnSuccess
+        sosPermissionsLauncher.launch(
+            arrayOf(
+                Manifest.permission.SEND_SMS,
+                Manifest.permission.READ_PHONE_STATE,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+        )
+    }
+
+    val handleSosPressed: () -> Unit = {
+        if (state.sosPhase == SosPhase.ACTIVE) {
+            onOpenSosStatus()
+        } else if (state.sosPhase == SosPhase.IDLE) {
+            val requiredPermissions = arrayOf(
+                Manifest.permission.SEND_SMS,
+                Manifest.permission.READ_PHONE_STATE,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+            val missing = requiredPermissions.any { perm ->
+                ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missing) {
+                requestAllSosPermissions(true)
+            } else {
+                onStartSosCountdown()
+            }
+        }
+    }
+
     BackHandler {
         if (state.currentSeniorTab != SeniorTab.HOME) {
             onSelectTab(SeniorTab.HOME)
@@ -157,26 +243,42 @@ fun ElderlyHomeScreen(
             when (state.currentSeniorTab) {
                 SeniorTab.HOME -> SeniorHomeTabContent(
                     state = state,
-                    onOpenSos = onOpenSos,
-                    onCallFamilyClick = { onSelectTab(SeniorTab.CONTACTS) },
+                    onSosClick = handleSosPressed,
+                    onRequestSosPermissions = { requestAllSosPermissions(false) },
+                    onCallFamilyClick = {
+                        val first = state.closeContacts.firstOrNull()
+                        if (first != null && state.closeContacts.size == 1) {
+                            onCallContact(first)
+                        } else if (state.closeContacts.isNotEmpty()) {
+                            onSelectTab(SeniorTab.CONTACTS)
+                        } else {
+                            onOpenCloseContacts()
+                        }
+                    },
+                    onOpenCloseContacts = onOpenCloseContacts,
                     onMyAppsClick = onOpenMyApps,
+                    onVoiceAssistantClick = { showVoiceSheet = true },
                     onOpenDigitalGuard = onOpenDigitalGuard,
                     onDailyCheckIn = onDailyCheckIn,
-                    onVoiceAssistantClick = { showVoiceSheet = true },
-                    onSetDefaultLauncher = onSetDefaultLauncher,
-                    onCallContact = onCallContact
+                    onRequestAssistance = onRequestAssistance,
+                    onDismissFamilyUpdatedBanner = onDismissFamilyUpdatedBanner,
+                    onSetDefaultLauncher = onSetDefaultLauncher
                 )
 
                 SeniorTab.CONTACTS -> SeniorContactsTabContent(
-                    contacts = state.familyContacts,
+                    contacts = state.closeContacts,
+                    onOpenCloseContacts = onOpenCloseContacts,
                     onCallContact = onCallContact
                 )
 
                 SeniorTab.SETTINGS -> SeniorSettingsTabContent(
                     state = state,
+                    onRequestSosPermissions = { requestAllSosPermissions(false) },
+                    onOpenAppPermissionsSettings = { LauncherHelper.openAppPermissionsSettings(context) },
                     onSetDefaultLauncher = onSetDefaultLauncher,
                     onOpenSystemSettings = onOpenSystemSettings,
-                    onToggleLargeText = onToggleLargeText,
+                    onSelectLanguage = onSelectLanguage,
+                    onSelectTextSize = onSelectTextSize,
                     onToggleAutoCheckLinks = onToggleAutoCheckLinks,
                     onToggleDailyReminder = onToggleDailyReminder,
                     onToggleLocationSharing = onToggleLocationSharing,
@@ -186,7 +288,92 @@ fun ElderlyHomeScreen(
         }
     }
 
+    if (showSmsPermissionDialog) {
+        val activity = LauncherHelper.findActivity(context)
+        val canAskSystemDialog = activity != null &&
+            ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.SEND_SMS)
+
+        AlertDialog(
+            onDismissRequest = { showSmsPermissionDialog = false },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(26.dp),
+            title = {
+                Text(
+                    text = stringResource(R.string.sos_perm_dialog_title),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.sos_perm_dialog_body) + "\n\n" +
+                        stringResource(R.string.sos_android13_hint),
+                    style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary)
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSmsPermissionDialog = false
+                        if (canAskSystemDialog) {
+                            requestAllSosPermissions(true)
+                        } else {
+                            LauncherHelper.openAppPermissionsSettings(context)
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                ) {
+                    Text(
+                        text = if (canAskSystemDialog) {
+                            stringResource(R.string.common_allow)
+                        } else {
+                            stringResource(R.string.sos_open_app_settings)
+                        },
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        showSmsPermissionDialog = false
+                        onStartSosCountdown()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        text = stringResource(R.string.sos_perm_continue_anyway),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleSmall.copy(color = TextSecondary)
+                    )
+                }
+            }
+        )
+    }
+
+    if (state.sosPhase == SosPhase.COUNTDOWN) {
+        SosCountdownDialog(
+            secondsRemaining = state.sosCountdownSeconds,
+            contactsCount = state.closeContacts.size,
+            onCancelClick = onCancelSosCountdown
+        )
+    }
+
     if (showVoiceSheet) {
+        val checkInDoneMsg = stringResource(R.string.home_checkin_snackbar)
         ModalBottomSheet(
             onDismissRequest = { showVoiceSheet = false },
             containerColor = CreamBackground,
@@ -194,22 +381,23 @@ fun ElderlyHomeScreen(
         ) {
             VoiceAssistantSheetContent(
                 voiceReply = voiceReply,
-                onPromptSelect = { prompt ->
-                    when (prompt) {
-                        "Call Aarav" -> {
-                            voiceReply = "Calling Aarav Sharma (Son) now..."
-                            state.familyContacts.firstOrNull()?.let(onCallContact)
-                            showVoiceSheet = false
-                        }
-                        "Check a suspicious message" -> {
-                            showVoiceSheet = false
-                            onOpenDigitalGuard()
-                        }
-                        "Send my Daily Check-in" -> {
-                            onDailyCheckIn()
-                            voiceReply = "Done! Aarav and Meera know you are doing well today."
-                        }
+                onCallFirstContact = {
+                    val first = state.closeContacts.firstOrNull()
+                    if (first != null) {
+                        onCallContact(first)
+                        showVoiceSheet = false
+                    } else {
+                        showVoiceSheet = false
+                        onOpenCloseContacts()
                     }
+                },
+                onOpenGuard = {
+                    showVoiceSheet = false
+                    onOpenDigitalGuard()
+                },
+                onSendCheckIn = {
+                    onDailyCheckIn()
+                    voiceReply = checkInDoneMsg
                 },
                 onClose = { showVoiceSheet = false }
             )
@@ -220,109 +408,63 @@ fun ElderlyHomeScreen(
 @Composable
 private fun SeniorHomeTabContent(
     state: SaathiUiState,
-    onOpenSos: () -> Unit,
+    onSosClick: () -> Unit,
+    onRequestSosPermissions: () -> Unit,
     onCallFamilyClick: () -> Unit,
+    onOpenCloseContacts: () -> Unit,
     onMyAppsClick: () -> Unit,
+    onVoiceAssistantClick: () -> Unit,
     onOpenDigitalGuard: () -> Unit,
     onDailyCheckIn: () -> Unit,
-    onVoiceAssistantClick: () -> Unit,
-    onSetDefaultLauncher: () -> Unit,
-    onCallContact: (FamilyContact) -> Unit
+    onRequestAssistance: () -> Unit,
+    onDismissFamilyUpdatedBanner: () -> Unit,
+    onSetDefaultLauncher: () -> Unit
 ) {
-    val now = remember { LocalDateTime.now() }
-    val dateLabel = remember(now) {
-        now.format(DateTimeFormatter.ofPattern("EEEE, d MMM"))
-    }
-    val timeLabel = remember(now) {
-        now.format(DateTimeFormatter.ofPattern("h:mm a"))
-    }
-    val titleScale = if (state.remoteSettings.largeTextEnabled) 1.06f else 1f
+    val cfg = state.remoteConfig
+    val enabled = cfg.enabledHomeShortcuts
+    val showApps = !cfg.simplifiedMode && (HomeShortcutOption.MY_APPS in enabled)
+    val showVoice = !cfg.simplifiedMode && cfg.voiceAssistantEnabled && (HomeShortcutOption.TALK_TO_SAATHI in enabled)
+    val showCheckIn = !cfg.simplifiedMode && (HomeShortcutOption.DAILY_CHECKIN in enabled)
+    val showGuard = !cfg.simplifiedMode && (HomeShortcutOption.DIGITAL_GUARD in enabled)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Greeting + Date, Time & Battery Header
+        // Greeting Header: Sun icon + "Good Morning!"
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Good morning!",
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        color = TextPrimary,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = (32 * titleScale).sp
-                    )
+            Icon(
+                imageVector = Icons.Rounded.WbSunny,
+                contentDescription = null,
+                tint = SunGold,
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.home_good_morning),
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Namaste, ${state.elderlyProfile.honorificName}",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = DeepTeal,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                )
-            }
-
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = CardWhite,
-                border = BorderStroke(1.dp, BorderSoft),
-                shadowElevation = 2.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Text(
-                        text = timeLabel,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = DeepTeal,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    Text(
-                        text = dateLabel,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = TextSecondary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.BatteryChargingFull,
-                            contentDescription = "Battery",
-                            tint = SoftMintAccent,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = "${state.deviceBatteryPercent}%",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = SoftMintAccent,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                    }
-                }
-            }
+            )
         }
 
-        // Default Phone Launcher Prompt (shown until Saathi is active Home App)
-        if (!state.isDefaultLauncher) {
+        // Friendly remote-update notification banner when family updates settings
+        AnimatedVisibility(visible = state.showFamilyUpdatedBanner) {
             SaathiSurfaceCard(
-                onClick = onSetDefaultLauncher,
-                containerColor = DeepTealContainer.copy(alpha = 0.65f),
-                borderColor = DeepTeal.copy(alpha = 0.35f),
-                elevation = 2.dp,
-                contentPadding = PaddingValues(16.dp),
+                containerColor = SoftMint,
+                borderColor = SoftMintAccent.copy(alpha = 0.35f),
+                elevation = 1.dp,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -334,38 +476,259 @@ private fun SeniorHomeTabContent(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(DeepTeal),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = SoftMintAccent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.home_family_updated_settings),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = TextPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                    }
+                    IconButton(onClick = onDismissFamilyUpdatedBanner, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.common_close),
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Giant Red SOS Card
+        SosHeroBannerButton(
+            isSosActive = state.isSosActive,
+            onClick = onSosClick
+        )
+
+        // Row 1: Call Family + My Contacts (always accessible, respecting remote shortcuts)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (HomeShortcutOption.CALL_FAMILY in enabled) {
+                CenteredActionSquareCard(
+                    title = stringResource(R.string.home_call_family),
+                    icon = Icons.Rounded.Call,
+                    onClick = onCallFamilyClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+            if (HomeShortcutOption.MY_CONTACTS in enabled) {
+                CenteredActionSquareCard(
+                    title = stringResource(R.string.home_my_contacts),
+                    icon = Icons.Rounded.Groups,
+                    onClick = onOpenCloseContacts,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+        }
+
+        // Row 2: My Apps + Talk to Saathi (hidden automatically if simplifiedMode or disabled remotely)
+        if (showApps || showVoice) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (showApps) {
+                    CenteredActionSquareCard(
+                        title = stringResource(R.string.home_my_apps),
+                        icon = Icons.Rounded.GridView,
+                        onClick = onMyAppsClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+                if (showVoice) {
+                    CenteredActionSquareCard(
+                        title = stringResource(R.string.home_talk_to_saathi),
+                        icon = Icons.Rounded.Mic,
+                        onClick = onVoiceAssistantClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+        }
+
+        // Row 3: Daily Check-in + Digital Guard
+        if (showCheckIn || showGuard) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (showCheckIn) {
+                    SaathiSurfaceCard(
+                        onClick = onDailyCheckIn,
+                        containerColor = if (state.hasCheckedInToday) SafeGreenBg else CardWhite,
+                        borderColor = if (state.hasCheckedInToday) SafeGreenAccent.copy(alpha = 0.35f) else BorderSoft,
+                        contentPadding = PaddingValues(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Rounded.HomeWork,
+                                imageVector = if (state.hasCheckedInToday) Icons.Rounded.CheckCircle else Icons.Rounded.Favorite,
                                 contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
+                                tint = if (state.hasCheckedInToday) SafeGreenAccent else DeepTeal,
+                                modifier = Modifier.size(26.dp)
                             )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "Use Saathi as Your Home Screen",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.Bold
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.home_daily_checkin),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 )
-                            )
-                            Text(
-                                text = "Tap here to set Saathi as your phone launcher",
-                                style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
-                            )
+                                Text(
+                                    text = stringResource(
+                                        if (state.hasCheckedInToday) R.string.home_done_today else R.string.home_im_okay
+                                    ),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = if (state.hasCheckedInToday) SafeGreenAccent else TextSecondary
+                                    )
+                                )
+                            }
                         }
                     }
+                }
+
+                if (showGuard) {
+                    SaathiSurfaceCard(
+                        onClick = onOpenDigitalGuard,
+                        containerColor = CardWhite,
+                        contentPadding = PaddingValues(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = DeepTeal,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.home_digital_guard),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_check_links),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Request Assistance from Family button
+        SaathiSurfaceCard(
+            onClick = onRequestAssistance,
+            containerColor = LightBlue.copy(alpha = 0.65f),
+            borderColor = LightBlueAccent.copy(alpha = 0.3f),
+            elevation = 1.dp,
+            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SupportAgent,
+                    contentDescription = null,
+                    tint = LightBlueAccent,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.home_request_assistance),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = LightBlueAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
+        }
+
+        // Setup helpers (only visible when needed)
+        if (!state.hasSmsPermission || !state.hasPhoneStatePermission || !state.hasLocationPermission) {
+            SaathiSurfaceCard(
+                onClick = onRequestSosPermissions,
+                containerColor = WarmAmberBg.copy(alpha = 0.8f),
+                borderColor = WarmAmberAccent.copy(alpha = 0.4f),
+                elevation = 1.dp,
+                contentPadding = PaddingValues(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sms,
+                            contentDescription = null,
+                            tint = WarmAmberAccent,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.home_allow_sos_permissions),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                color = TextPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
                     StatusPill(
-                        text = "Set",
-                        backgroundColor = DeepTeal,
+                        text = stringResource(R.string.common_allow),
+                        backgroundColor = WarmAmberAccent,
                         contentColor = Color.White,
                         showDot = false
                     )
@@ -373,97 +736,13 @@ private fun SeniorHomeTabContent(
             }
         }
 
-        // Prominent SOS Emergency Button
-        SosHeroBannerButton(
-            isSosActive = state.isSosActive,
-            onClick = onOpenSos
-        )
-
-        // Photo-based Family Contact Shortcuts
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader(
-                title = "Family Shortcuts",
-                actionText = "See all",
-                onActionClick = onCallFamilyClick
-            )
-
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(vertical = 2.dp)
-            ) {
-                items(state.familyContacts, key = { it.id }) { contact ->
-                    FamilyShortcutTile(
-                        contact = contact,
-                        onClick = { onCallContact(contact) }
-                    )
-                }
-            }
-        }
-
-        // Large Action Cards
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionHeader(title = "Easy Actions")
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SeniorActionCard(
-                    title = "Call Family",
-                    subtitle = "Tap to dial",
-                    icon = Icons.Rounded.Call,
-                    iconBg = SoftMint,
-                    iconTint = SoftMintAccent,
-                    onClick = onCallFamilyClick,
-                    modifier = Modifier.weight(1f)
-                )
-                SeniorActionCard(
-                    title = "My Apps",
-                    subtitle = "Simple icons",
-                    icon = Icons.Rounded.Apps,
-                    iconBg = LightBlue,
-                    iconTint = LightBlueAccent,
-                    onClick = onMyAppsClick,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SeniorActionCard(
-                    title = "Digital Guard",
-                    subtitle = "Check links",
-                    icon = Icons.Rounded.Shield,
-                    iconBg = DeepTealContainer,
-                    iconTint = DeepTeal,
-                    onClick = onOpenDigitalGuard,
-                    modifier = Modifier.weight(1f)
-                )
-                SeniorActionCard(
-                    title = "Daily Check-in",
-                    subtitle = if (state.hasCheckedInToday) {
-                        "Done at ${state.lastCheckInTime ?: "Today"}"
-                    } else {
-                        "Tap: I'm okay"
-                    },
-                    icon = if (state.hasCheckedInToday) Icons.Rounded.CheckCircle else Icons.Rounded.Favorite,
-                    iconBg = if (state.hasCheckedInToday) SafeGreenBg else WarmAmberBg,
-                    iconTint = if (state.hasCheckedInToday) SafeGreenAccent else WarmAmberAccent,
-                    cardBg = if (state.hasCheckedInToday) SafeGreenBg.copy(alpha = 0.55f) else CardWhite,
-                    onClick = onDailyCheckIn,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // Full-width Voice Assistant Card
+        if (!state.isDefaultLauncher) {
             SaathiSurfaceCard(
-                onClick = onVoiceAssistantClick,
-                containerColor = CardWhite,
-                borderColor = DeepTeal.copy(alpha = 0.25f),
-                elevation = 3.dp,
-                contentPadding = PaddingValues(18.dp),
+                onClick = onSetDefaultLauncher,
+                containerColor = DeepTealContainer.copy(alpha = 0.65f),
+                borderColor = DeepTeal.copy(alpha = 0.3f),
+                elevation = 1.dp,
+                contentPadding = PaddingValues(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -475,42 +754,26 @@ private fun SeniorHomeTabContent(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(58.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(DeepTeal),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Mic,
-                                contentDescription = "Voice Assistant",
-                                tint = Color.White,
-                                modifier = Modifier.size(30.dp)
+                        Icon(
+                            imageVector = Icons.Rounded.HomeWork,
+                            contentDescription = null,
+                            tint = DeepTeal,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.home_set_default_launcher),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                color = TextPrimary,
+                                fontWeight = FontWeight.SemiBold
                             )
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text(
-                                text = "Voice Assistant",
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                            Text(
-                                text = "Tap and speak — \"Call Aarav\" or \"Is this safe?\"",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = TextSecondary
-                                )
-                            )
-                        }
+                        )
                     }
-
+                    Spacer(modifier = Modifier.width(10.dp))
                     StatusPill(
-                        text = "Speak",
-                        backgroundColor = DeepTealContainer,
-                        contentColor = DeepTeal,
+                        text = stringResource(R.string.home_set_button),
+                        backgroundColor = DeepTeal,
+                        contentColor = Color.White,
                         showDot = false
                     )
                 }
@@ -530,11 +793,11 @@ private fun SeniorHomeTabContent(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
                         tint = SafeGreenAccent,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Morning check-in sent at ${state.lastCheckInTime}. Your family is reassured.",
+                        text = stringResource(R.string.home_checkin_banner, state.lastCheckInTime ?: ""),
                         style = MaterialTheme.typography.bodyMedium.copy(
                             color = SafeGreenAccent,
                             fontWeight = FontWeight.SemiBold
@@ -547,67 +810,51 @@ private fun SeniorHomeTabContent(
 }
 
 @Composable
-private fun SeniorActionCard(
+private fun CenteredActionSquareCard(
     title: String,
-    subtitle: String,
     icon: ImageVector,
-    iconBg: Color,
-    iconTint: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    cardBg: Color = CardWhite
+    modifier: Modifier = Modifier
 ) {
     SaathiSurfaceCard(
         onClick = onClick,
-        containerColor = cardBg,
+        containerColor = CardWhite,
         elevation = 3.dp,
         cornerRadius = 24.dp,
-        contentPadding = PaddingValues(18.dp),
-        modifier = modifier.height(150.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 18.dp),
+        modifier = modifier.heightIn(min = 148.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = iconTint,
-                    modifier = Modifier.size(30.dp)
-                )
-            }
-
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = TextSecondary
-                    )
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = DeepTeal,
+                modifier = Modifier.size(42.dp)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = title,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                ),
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
 
 @Composable
 private fun SeniorContactsTabContent(
-    contacts: List<FamilyContact>,
-    onCallContact: (FamilyContact) -> Unit
+    contacts: List<CloseContact>,
+    onOpenCloseContacts: () -> Unit,
+    onCallContact: (CloseContact) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -617,18 +864,64 @@ private fun SeniorContactsTabContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "Family Contacts",
+            text = stringResource(R.string.contacts_title),
             style = MaterialTheme.typography.headlineLarge.copy(
                 color = TextPrimary,
                 fontWeight = FontWeight.Bold
             )
         )
         Text(
-            text = "Tap the green Call button next to anyone you want to talk to.",
+            text = stringResource(R.string.contacts_subtitle),
             style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary)
         )
 
+        Button(
+            onClick = onOpenCloseContacts,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp),
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.contacts_add_edit_button),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+        }
+
+        if (contacts.isEmpty()) {
+            SaathiSurfaceCard(
+                contentPadding = PaddingValues(22.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = stringResource(R.string.contacts_empty_message),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.contacts_empty_hint),
+                    style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary)
+                )
+            }
+        }
+
         contacts.forEach { contact ->
+            val (bg, tint) = contact.avatarColors
             SaathiSurfaceCard(
                 contentPadding = PaddingValues(16.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -644,11 +937,10 @@ private fun SeniorContactsTabContent(
                     ) {
                         ContactAvatarCircle(
                             initials = contact.initials,
-                            backgroundColor = contact.avatarBg,
-                            contentColor = contact.avatarTint,
-                            size = 62.dp,
-                            isAvailable = contact.isAvailable,
-                            isPrimaryEmergency = contact.isPrimaryEmergency
+                            backgroundColor = bg,
+                            contentColor = tint,
+                            photoUri = contact.photoUri,
+                            size = 58.dp
                         )
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
@@ -660,40 +952,26 @@ private fun SeniorContactsTabContent(
                                 )
                             )
                             Text(
-                                text = contact.relation,
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    color = DeepTeal,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            )
-                            Text(
-                                text = contact.phone,
+                                text = "${contact.relationship.localizedLabel()} • ${contact.phone}",
                                 style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
                             )
                         }
                     }
 
-                    Button(
+                    Surface(
                         onClick = { onCallContact(contact) },
-                        modifier = Modifier.height(52.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SafeGreenAccent),
-                        contentPadding = PaddingValues(horizontal = 16.dp)
+                        modifier = Modifier.size(48.dp),
+                        shape = CircleShape,
+                        color = DeepTeal
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Call,
-                            contentDescription = "Call ${contact.name}",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Call",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Call,
+                                contentDescription = stringResource(R.string.common_call),
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -701,17 +979,22 @@ private fun SeniorContactsTabContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SeniorSettingsTabContent(
     state: SaathiUiState,
+    onRequestSosPermissions: () -> Unit,
+    onOpenAppPermissionsSettings: () -> Unit,
     onSetDefaultLauncher: () -> Unit,
     onOpenSystemSettings: () -> Unit,
-    onToggleLargeText: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onSelectTextSize: (ElderlyTextSize) -> Unit,
     onToggleAutoCheckLinks: () -> Unit,
     onToggleDailyReminder: () -> Unit,
     onToggleLocationSharing: () -> Unit,
     onSwitchRole: () -> Unit
 ) {
+    val cfg = state.remoteConfig
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -720,16 +1003,193 @@ private fun SeniorSettingsTabContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "Easy Settings",
+            text = stringResource(R.string.settings_title),
             style = MaterialTheme.typography.headlineLarge.copy(
                 color = TextPrimary,
                 fontWeight = FontWeight.Bold
             )
         )
         Text(
-            text = "Large, clear controls managed by you and your family.",
+            text = stringResource(R.string.settings_subtitle),
             style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary)
         )
+
+        // Language selector (elderly user can also change their own language anytime)
+        SaathiSurfaceCard(
+            contentPadding = PaddingValues(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Language, contentDescription = null, tint = DeepTeal, modifier = Modifier.size(26.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.lang_section_title),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AppLanguage.entries.forEach { lang ->
+                    val selected = cfg.preferredLanguage == lang
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectLanguage(lang) },
+                        leadingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
+                        label = {
+                            Text(
+                                text = lang.nativeLabel,
+                                maxLines = 1,
+                                softWrap = false,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = DeepTealContainer,
+                            selectedLabelColor = DeepTeal,
+                            selectedLeadingIconColor = DeepTeal
+                        )
+                    )
+                }
+            }
+        }
+
+        // Text Size selector
+        SaathiSurfaceCard(
+            contentPadding = PaddingValues(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = stringResource(R.string.settings_text_size),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ElderlyTextSize.entries.forEach { size ->
+                    val selected = cfg.textSize == size
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectTextSize(size) },
+                        leadingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
+                        label = {
+                            Text(
+                                text = when (size) {
+                                    ElderlyTextSize.NORMAL -> stringResource(R.string.text_size_normal)
+                                    ElderlyTextSize.LARGE -> stringResource(R.string.text_size_large)
+                                    ElderlyTextSize.EXTRA_LARGE -> stringResource(R.string.text_size_extra_large)
+                                },
+                                maxLines = 1,
+                                softWrap = false,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = DeepTealContainer,
+                            selectedLabelColor = DeepTeal,
+                            selectedLeadingIconColor = DeepTeal
+                        )
+                    )
+                }
+            }
+        }
+
+        val allSosPermissionsGranted = state.hasSmsPermission &&
+            state.hasPhoneStatePermission &&
+            state.hasLocationPermission
+
+        SaathiSurfaceCard(
+            onClick = {
+                if (!allSosPermissionsGranted) {
+                    onRequestSosPermissions()
+                } else {
+                    onOpenAppPermissionsSettings()
+                }
+            },
+            containerColor = if (allSosPermissionsGranted) SafeGreenBg else WarmAmberBg,
+            borderColor = if (allSosPermissionsGranted) {
+                SafeGreenAccent.copy(alpha = 0.35f)
+            } else {
+                WarmAmberAccent.copy(alpha = 0.4f)
+            },
+            contentPadding = PaddingValues(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Sms,
+                        contentDescription = null,
+                        tint = if (allSosPermissionsGranted) SafeGreenAccent else WarmAmberAccent,
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.settings_sos_permissions_title),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                        Text(
+                            text = stringResource(
+                                if (allSosPermissionsGranted) {
+                                    R.string.settings_sos_permissions_ok
+                                } else {
+                                    R.string.settings_sos_permissions_needed
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                StatusPill(
+                    text = stringResource(
+                        if (allSosPermissionsGranted) R.string.common_allowed else R.string.common_allow
+                    ),
+                    backgroundColor = if (allSosPermissionsGranted) SafeGreenAccent else WarmAmberAccent,
+                    contentColor = Color.White,
+                    showDot = false
+                )
+            }
+        }
 
         SaathiSurfaceCard(
             onClick = onSetDefaultLauncher,
@@ -756,28 +1216,25 @@ private fun SeniorSettingsTabContent(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = if (state.isDefaultLauncher) {
-                                "Saathi is Your Default Home"
-                            } else {
-                                "Set Saathi as Default Home"
-                            },
+                            text = stringResource(
+                                if (state.isDefaultLauncher) R.string.settings_launcher_active else R.string.settings_launcher_set
+                            ),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         )
                         Text(
-                            text = if (state.isDefaultLauncher) {
-                                "Pressing the Home button opens Saathi"
-                            } else {
-                                "Tap to make Saathi your phone launcher"
-                            },
+                            text = stringResource(
+                                if (state.isDefaultLauncher) R.string.settings_launcher_active_desc else R.string.settings_launcher_set_desc
+                            ),
                             style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(10.dp))
                 StatusPill(
-                    text = if (state.isDefaultLauncher) "Active" else "Enable",
+                    text = stringResource(if (state.isDefaultLauncher) R.string.common_active else R.string.common_enable),
                     backgroundColor = if (state.isDefaultLauncher) SafeGreenAccent else DeepTeal,
                     contentColor = Color.White,
                     showDot = false
@@ -786,27 +1243,21 @@ private fun SeniorSettingsTabContent(
         }
 
         SeniorToggleCard(
-            title = "Extra Large Text",
-            description = "Makes greetings and buttons easier to read",
-            checked = state.remoteSettings.largeTextEnabled,
-            onToggle = onToggleLargeText
-        )
-        SeniorToggleCard(
-            title = "Scam Link Warnings",
-            description = "Warn me before opening unknown links",
-            checked = state.remoteSettings.autoCheckSuspiciousLinks,
+            title = stringResource(R.string.settings_scam_warn),
+            description = stringResource(R.string.settings_scam_warn_desc),
+            checked = cfg.scamLinkWarnings,
             onToggle = onToggleAutoCheckLinks
         )
         SeniorToggleCard(
-            title = "Daily Check-in Reminder",
-            description = "Gentle reminder at 8:30 AM every morning",
-            checked = state.remoteSettings.dailyCheckInReminder,
+            title = stringResource(R.string.settings_daily_reminder),
+            description = stringResource(R.string.settings_daily_reminder_desc),
+            checked = cfg.dailyCheckInReminder,
             onToggle = onToggleDailyReminder
         )
         SeniorToggleCard(
-            title = "Family Location Sharing",
-            description = "Lets Aarav & Meera know you are safe",
-            checked = state.remoteSettings.locationSharingEnabled,
+            title = stringResource(R.string.settings_location_sharing),
+            description = stringResource(R.string.settings_location_sharing_desc),
+            checked = cfg.locationSharingEnabled,
             onToggle = onToggleLocationSharing
         )
 
@@ -828,21 +1279,28 @@ private fun SeniorSettingsTabContent(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Phone Wi-Fi & Sound Settings",
+                        text = stringResource(R.string.settings_system_settings),
                         style = MaterialTheme.typography.titleMedium.copy(
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold
                         )
                     )
                     Text(
-                        text = "Open Android system settings",
+                        text = stringResource(R.string.settings_system_settings_desc),
                         style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = stringResource(R.string.settings_pairing_code_label, cfg.pairingCode),
+            style = MaterialTheme.typography.labelLarge.copy(
+                color = DeepTeal,
+                fontWeight = FontWeight.Bold
+            ),
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
 
         SaathiSurfaceCard(
             onClick = onSwitchRole,
@@ -853,33 +1311,27 @@ private fun SeniorSettingsTabContent(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SwapHoriz,
-                        contentDescription = null,
-                        tint = LightBlueAccent,
-                        modifier = Modifier.size(30.dp)
+                Icon(
+                    imageVector = Icons.Rounded.SwapHoriz,
+                    contentDescription = null,
+                    tint = LightBlueAccent,
+                    modifier = Modifier.size(30.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = stringResource(R.string.settings_switch_role),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "Switch Role / Sign Out",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        Text(
-                            text = "Return to Welcome screen or open Family View",
-                            style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.settings_switch_role_desc),
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                    )
                 }
             }
         }
@@ -932,44 +1384,62 @@ private fun SeniorBottomNavBar(
     selectedTab: SeniorTab,
     onSelectTab: (SeniorTab) -> Unit
 ) {
-    NavigationBar(
-        containerColor = CardWhite,
-        tonalElevation = 6.dp,
-        modifier = Modifier.navigationBarsPadding()
+    Surface(
+        color = CardWhite,
+        shadowElevation = 8.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
     ) {
-        val items = listOf(
-            Triple(SeniorTab.HOME, "Home", Icons.Rounded.Home),
-            Triple(SeniorTab.CONTACTS, "Contacts", Icons.Rounded.Contacts),
-            Triple(SeniorTab.SETTINGS, "Settings", Icons.Rounded.Settings)
-        )
-        items.forEach { (tab, label, icon) ->
-            val selected = selectedTab == tab
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onSelectTab(tab) },
-                icon = {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        modifier = Modifier.size(28.dp)
-                    )
-                },
-                label = {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = DeepTeal,
-                    selectedTextColor = DeepTeal,
-                    indicatorColor = DeepTealContainer,
-                    unselectedIconColor = TextSecondary,
-                    unselectedTextColor = TextSecondary
-                )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val items = listOf(
+                Triple(SeniorTab.HOME, stringResource(R.string.nav_home), Icons.Rounded.Home),
+                Triple(SeniorTab.CONTACTS, stringResource(R.string.nav_contacts), Icons.Rounded.Contacts),
+                Triple(SeniorTab.SETTINGS, stringResource(R.string.nav_settings), Icons.Rounded.Settings)
             )
+            items.forEach { (tab, label, icon) ->
+                val selected = selectedTab == tab
+                Surface(
+                    onClick = { onSelectTab(tab) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (selected) DeepTeal else Color.Transparent,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = if (selected) Color.White else TextSecondary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = label,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                color = if (selected) Color.White else TextSecondary,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -977,7 +1447,9 @@ private fun SeniorBottomNavBar(
 @Composable
 private fun VoiceAssistantSheetContent(
     voiceReply: String,
-    onPromptSelect: (String) -> Unit,
+    onCallFirstContact: () -> Unit,
+    onOpenGuard: () -> Unit,
+    onSendCheckIn: () -> Unit,
     onClose: () -> Unit
 ) {
     Column(
@@ -1004,7 +1476,7 @@ private fun VoiceAssistantSheetContent(
         }
 
         Text(
-            text = "Saathi Voice Helper",
+            text = stringResource(R.string.voice_title),
             style = MaterialTheme.typography.headlineSmall.copy(
                 color = TextPrimary,
                 fontWeight = FontWeight.Bold
@@ -1027,17 +1499,16 @@ private fun VoiceAssistantSheetContent(
             )
         }
 
-        val prompts = listOf(
-            "Call Aarav",
-            "Check a suspicious message",
-            "Send my Daily Check-in"
-        )
-        prompts.forEach { prompt ->
+        listOf(
+            stringResource(R.string.voice_prompt_call) to onCallFirstContact,
+            stringResource(R.string.voice_prompt_guard) to onOpenGuard,
+            stringResource(R.string.voice_prompt_checkin) to onSendCheckIn
+        ).forEach { (prompt, action) ->
             Button(
-                onClick = { onPromptSelect(prompt) },
+                onClick = action,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .heightIn(min = 54.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = CardWhite,
@@ -1047,6 +1518,7 @@ private fun VoiceAssistantSheetContent(
             ) {
                 Text(
                     text = "\"$prompt\"",
+                    textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleSmall.copy(
                         color = DeepTeal,
                         fontWeight = FontWeight.Bold
@@ -1059,10 +1531,10 @@ private fun VoiceAssistantSheetContent(
             onClick = onClose,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(16.dp)
+                .heightIn(min = 50.dp),
+            shape = CircleShape
         ) {
-            Text("Done", color = TextSecondary)
+            Text(stringResource(R.string.common_done), color = TextSecondary, textAlign = TextAlign.Center)
         }
         Spacer(modifier = Modifier.height(8.dp))
     }
@@ -1073,16 +1545,23 @@ private fun VoiceAssistantSheetContent(
 private fun ElderlyHomePreview() {
     SaathiTheme {
         ElderlyHomeScreen(
-            state = SaathiUiState(),
+            state = SaathiUiState(hasSmsPermission = true, hasPhoneStatePermission = true, hasLocationPermission = true, isDefaultLauncher = true),
             onSelectTab = {},
-            onOpenSos = {},
+            onStartSosCountdown = {},
+            onCancelSosCountdown = {},
+            onOpenSosStatus = {},
+            onOpenCloseContacts = {},
             onOpenMyApps = {},
             onOpenDigitalGuard = {},
             onDailyCheckIn = {},
+            onRequestAssistance = {},
+            onDismissFamilyUpdatedBanner = {},
             onCallContact = {},
+            onPermissionsUpdated = {},
             onSetDefaultLauncher = {},
             onOpenSystemSettings = {},
-            onToggleLargeText = {},
+            onSelectLanguage = {},
+            onSelectTextSize = {},
             onToggleAutoCheckLinks = {},
             onToggleDailyReminder = {},
             onToggleLocationSharing = {},

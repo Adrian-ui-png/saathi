@@ -20,23 +20,32 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.saathi.app.R
+import com.saathi.app.i18n.SaathiLocaleProvider
+import com.saathi.app.i18n.withLanguage
 import com.saathi.app.launcher.LauncherHelper
+import com.saathi.app.model.ElderlyTextSize
 import com.saathi.app.model.SeniorTab
 import com.saathi.app.model.UserRole
 import com.saathi.app.state.SaathiViewModel
+import com.saathi.app.ui.screens.CloseContactsScreen
 import com.saathi.app.ui.screens.DigitalGuardScreen
 import com.saathi.app.ui.screens.ElderlyHomeScreen
+import com.saathi.app.ui.screens.EmergencyStatusScreen
 import com.saathi.app.ui.screens.FamilyDashboardScreen
 import com.saathi.app.ui.screens.LoginScreen
+import com.saathi.app.ui.screens.ManageFatherScreen
 import com.saathi.app.ui.screens.MyAppsScreen
-import com.saathi.app.ui.screens.SosScreen
 import com.saathi.app.ui.screens.WelcomeScreen
+import com.saathi.app.ui.theme.SaathiTheme
 
 object SaathiRoutes {
     const val WELCOME = "welcome"
     const val LOGIN = "login/{role}"
     const val ELDERLY_HOME = "elderly_home"
     const val FAMILY_DASHBOARD = "family_dashboard"
+    const val MANAGE_FATHER = "manage_father"
+    const val CLOSE_CONTACTS = "close_contacts"
     const val MY_APPS = "my_apps"
     const val DIGITAL_GUARD = "digital_guard"
     const val SOS = "sos"
@@ -49,7 +58,9 @@ fun SaathiNavGraph(
     startDestination: String = SaathiRoutes.WELCOME,
     homePressTrigger: Int = 0,
     navController: NavHostController = rememberNavController(),
-    saathiViewModel: SaathiViewModel = viewModel()
+    saathiViewModel: SaathiViewModel = viewModel(
+        factory = SaathiViewModel.factory(LocalContext.current.applicationContext)
+    )
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -60,7 +71,10 @@ fun SaathiNavGraph(
     ) {
         saathiViewModel.refreshLauncherState(context)
         if (LauncherHelper.isDefaultHomeLauncher(context)) {
-            saathiViewModel.showStatusBanner("Saathi is now your Default Home Screen!")
+            saathiViewModel.showStatusBanner(
+                context.withLanguage(uiState.remoteConfig.preferredLanguage)
+                    .getString(R.string.settings_launcher_active)
+            )
         }
     }
 
@@ -92,163 +106,302 @@ fun SaathiNavGraph(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = startDestination,
-        enterTransition = { fadeIn() },
-        exitTransition = { fadeOut() }
-    ) {
-        composable(SaathiRoutes.WELCOME) {
-            WelcomeScreen(
-                onRoleSelected = { role ->
-                    saathiViewModel.selectRole(role)
-                    navController.navigate(SaathiRoutes.loginRoute(role))
-                }
-            )
+    LaunchedEffect(uiState.navigateToSosStatusTick) {
+        if (uiState.navigateToSosStatusTick > 0) {
+            navController.navigate(SaathiRoutes.SOS) {
+                launchSingleTop = true
+            }
+        }
+    }
+
+    // Apply remote/persisted language and text size across the entire Saathi experience
+    SaathiLocaleProvider(language = uiState.remoteConfig.preferredLanguage) {
+        val effectiveTextSize = if (uiState.selectedRole == UserRole.FAMILY) {
+            ElderlyTextSize.NORMAL
+        } else {
+            uiState.remoteConfig.textSize
         }
 
-        composable(
-            route = SaathiRoutes.LOGIN,
-            arguments = listOf(navArgument("role") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val roleArg = backStackEntry.arguments?.getString("role")
-            val role = runCatching { UserRole.valueOf(roleArg ?: "") }
-                .getOrDefault(UserRole.SENIOR)
-
-            LoginScreen(
-                role = role,
-                seniorPhone = uiState.seniorPhoneInput,
-                familyEmail = uiState.familyEmailInput,
-                familyPairingCode = uiState.familyPairingCode,
-                onSeniorPhoneChange = saathiViewModel::updateSeniorPhone,
-                onFamilyEmailChange = saathiViewModel::updateFamilyEmail,
-                onFamilyPairingCodeChange = saathiViewModel::updateFamilyPairingCode,
-                onBackClick = { navController.popBackStack() },
-                onLoginSuccess = {
-                    LauncherHelper.saveRole(context, role)
-                    val destination = if (role == UserRole.SENIOR) {
-                        saathiViewModel.selectSeniorTab(SeniorTab.HOME)
-                        SaathiRoutes.ELDERLY_HOME
-                    } else {
-                        SaathiRoutes.FAMILY_DASHBOARD
-                    }
-                    navController.navigate(destination) {
-                        popUpTo(SaathiRoutes.WELCOME) { inclusive = true }
-                    }
-                }
-            )
-        }
-
-        composable(SaathiRoutes.ELDERLY_HOME) {
-            ElderlyHomeScreen(
-                state = uiState,
-                onSelectTab = saathiViewModel::selectSeniorTab,
-                onOpenSos = { navController.navigate(SaathiRoutes.SOS) },
-                onOpenMyApps = { navController.navigate(SaathiRoutes.MY_APPS) },
-                onOpenDigitalGuard = { navController.navigate(SaathiRoutes.DIGITAL_GUARD) },
-                onDailyCheckIn = saathiViewModel::completeDailyCheckIn,
-                onCallContact = { contact ->
-                    val opened = LauncherHelper.dialPhoneNumber(context, contact.phone)
-                    if (!opened) {
-                        saathiViewModel.showStatusBanner("Calling ${contact.name} (${contact.phone})...")
-                    }
-                },
-                onSetDefaultLauncher = requestSetDefaultLauncher,
-                onOpenSystemSettings = {
-                    if (!LauncherHelper.openSystemSettings(context)) {
-                        saathiViewModel.showStatusBanner("Unable to open phone settings.")
-                    }
-                },
-                onToggleLargeText = saathiViewModel::toggleLargeText,
-                onToggleAutoCheckLinks = saathiViewModel::toggleAutoCheckLinks,
-                onToggleDailyReminder = saathiViewModel::toggleDailyReminder,
-                onToggleLocationSharing = saathiViewModel::toggleLocationSharing,
-                onSwitchRole = {
-                    LauncherHelper.saveRole(context, null)
-                    navController.navigate(SaathiRoutes.WELCOME) {
-                        popUpTo(SaathiRoutes.ELDERLY_HOME) { inclusive = true }
-                    }
-                },
-                onDismissBanner = saathiViewModel::dismissStatusBanner
-            )
-        }
-
-        composable(SaathiRoutes.MY_APPS) {
-            MyAppsScreen(
-                installedApps = uiState.installedApps,
-                pinnedPackageNames = uiState.pinnedPackageNames,
-                onLaunchApp = { app ->
-                    if (!LauncherHelper.launchApp(context, app.packageName)) {
-                        saathiViewModel.showStatusBanner("Could not open ${app.label}.")
-                    }
-                },
-                onTogglePin = { packageName ->
-                    saathiViewModel.togglePinnedPackage(context, packageName)
-                },
-                onOpenSystemSettings = {
-                    LauncherHelper.openSystemSettings(context)
-                },
-                onBackClick = { navController.popBackStack() }
-            )
-        }
-
-        composable(SaathiRoutes.FAMILY_DASHBOARD) {
-            FamilyDashboardScreen(
-                state = uiState,
-                onResolveAlert = saathiViewModel::resolveAlert,
-                onSetPrimaryEmergency = saathiViewModel::setPrimaryEmergencyContact,
-                onAddFamilyContact = saathiViewModel::addFamilyContact,
-                onToggleLargeText = saathiViewModel::toggleLargeText,
-                onToggleAutoCheckLinks = saathiViewModel::toggleAutoCheckLinks,
-                onToggleDailyReminder = saathiViewModel::toggleDailyReminder,
-                onToggleLocationSharing = saathiViewModel::toggleLocationSharing,
-                onOpenDigitalGuard = { navController.navigate(SaathiRoutes.DIGITAL_GUARD) },
-                onSwitchRole = {
-                    LauncherHelper.saveRole(context, null)
-                    navController.navigate(SaathiRoutes.WELCOME) {
-                        popUpTo(SaathiRoutes.FAMILY_DASHBOARD) { inclusive = true }
-                    }
-                }
-            )
-        }
-
-        composable(SaathiRoutes.DIGITAL_GUARD) {
-            DigitalGuardScreen(
-                inputText = uiState.digitalGuardInput,
-                result = uiState.digitalGuardResult,
-                onInputChange = saathiViewModel::updateDigitalGuardInput,
-                onCheckClick = { text -> saathiViewModel.analyzeLinkOrMessage(text) },
-                onClearClick = saathiViewModel::clearDigitalGuard,
-                onCallFamilyHelp = {
-                    val primary = uiState.familyContacts.firstOrNull()
-                    if (primary != null) {
-                        if (!LauncherHelper.dialPhoneNumber(context, primary.phone)) {
-                            saathiViewModel.showStatusBanner("Calling ${primary.name} to check this message...")
+        SaathiTheme(
+            textSize = effectiveTextSize,
+            language = uiState.remoteConfig.preferredLanguage
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination,
+                enterTransition = { fadeIn() },
+                exitTransition = { fadeOut() }
+            ) {
+                composable(SaathiRoutes.WELCOME) {
+                    WelcomeScreen(
+                        onRoleSelected = { role ->
+                            saathiViewModel.selectRole(role)
+                            navController.navigate(SaathiRoutes.loginRoute(role))
                         }
-                    }
-                    navController.popBackStack()
-                },
-                onBackClick = { navController.popBackStack() }
-            )
-        }
+                    )
+                }
 
-        composable(SaathiRoutes.SOS) {
-            SosScreen(
-                isSosActive = uiState.isSosActive,
-                sosActivatedAt = uiState.sosActivatedAt,
-                locationSharingEnabled = uiState.remoteSettings.locationSharingEnabled,
-                elderlyProfile = uiState.elderlyProfile,
-                emergencyContacts = uiState.familyContacts,
-                onTriggerSos = saathiViewModel::triggerSos,
-                onMarkSafe = saathiViewModel::markSosSafe,
-                onToggleLocationSharing = saathiViewModel::toggleLocationSharing,
-                onCallContact = { contact ->
-                    if (!LauncherHelper.dialPhoneNumber(context, contact.phone)) {
-                        saathiViewModel.showStatusBanner("Calling ${contact.name} (${contact.phone})...")
-                    }
-                },
-                onBackClick = { navController.popBackStack() }
-            )
+                composable(
+                    route = SaathiRoutes.LOGIN,
+                    arguments = listOf(navArgument("role") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val roleArg = backStackEntry.arguments?.getString("role")
+                    val role = runCatching { UserRole.valueOf(roleArg ?: "") }
+                        .getOrDefault(UserRole.SENIOR)
+
+                    LoginScreen(
+                        role = role,
+                        seniorPhone = uiState.seniorPhoneInput,
+                        familyEmail = uiState.familyEmailInput,
+                        familyPassword = uiState.familyPasswordInput,
+                        familyPairingCode = uiState.familyPairingCode,
+                        isAuthenticating = uiState.isAuthenticating,
+                        authErrorMessage = uiState.authErrorMessage,
+                        onSeniorPhoneChange = saathiViewModel::updateSeniorPhone,
+                        onFamilyEmailChange = saathiViewModel::updateFamilyEmail,
+                        onFamilyPasswordChange = saathiViewModel::updateFamilyPassword,
+                        onFamilyPairingCodeChange = saathiViewModel::updateFamilyPairingCode,
+                        onBackClick = { navController.popBackStack() },
+                        onLoginSubmit = { createAccount ->
+                            saathiViewModel.authenticateAndEnter(
+                                role = role,
+                                createFamilyAccount = createAccount
+                            ) {
+                                LauncherHelper.saveRole(context, role)
+                                val destination = if (role == UserRole.SENIOR) {
+                                    saathiViewModel.selectSeniorTab(SeniorTab.HOME)
+                                    SaathiRoutes.ELDERLY_HOME
+                                } else {
+                                    SaathiRoutes.FAMILY_DASHBOARD
+                                }
+                                navController.navigate(destination) {
+                                    popUpTo(SaathiRoutes.WELCOME) { inclusive = true }
+                                }
+                            }
+                        }
+                    )
+                }
+
+                composable(SaathiRoutes.ELDERLY_HOME) {
+                    val localizedCtx = context.withLanguage(uiState.remoteConfig.preferredLanguage)
+                    ElderlyHomeScreen(
+                        state = uiState,
+                        onSelectTab = saathiViewModel::selectSeniorTab,
+                        onStartSosCountdown = saathiViewModel::startSosCountdown,
+                        onCancelSosCountdown = saathiViewModel::cancelSosCountdown,
+                        onOpenSosStatus = {
+                            navController.navigate(SaathiRoutes.SOS) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenCloseContacts = { navController.navigate(SaathiRoutes.CLOSE_CONTACTS) },
+                        onOpenMyApps = { navController.navigate(SaathiRoutes.MY_APPS) },
+                        onOpenDigitalGuard = { navController.navigate(SaathiRoutes.DIGITAL_GUARD) },
+                        onDailyCheckIn = {
+                            saathiViewModel.completeDailyCheckIn(
+                                localizedCtx.getString(R.string.home_checkin_snackbar)
+                            )
+                        },
+                        onRequestAssistance = {
+                            saathiViewModel.requestFamilyAssistance(
+                                localizedCtx.getString(R.string.home_request_assistance_sent)
+                            )
+                        },
+                        onDismissFamilyUpdatedBanner = saathiViewModel::dismissFamilyUpdatedBanner,
+                        onCallContact = { contact ->
+                            val opened = LauncherHelper.dialPhoneNumber(context, contact.phone)
+                            if (!opened) {
+                                saathiViewModel.showStatusBanner(
+                                    localizedCtx.getString(R.string.home_calling_contact, contact.name, contact.phone)
+                                )
+                            }
+                        },
+                        onPermissionsUpdated = { saathiViewModel.refreshLauncherState(context) },
+                        onSetDefaultLauncher = requestSetDefaultLauncher,
+                        onOpenSystemSettings = {
+                            if (!LauncherHelper.openSystemSettings(context)) {
+                                saathiViewModel.showStatusBanner("Unable to open phone settings.")
+                            }
+                        },
+                        onSelectLanguage = { lang ->
+                            saathiViewModel.updateLanguage(lang, UserRole.SENIOR)
+                        },
+                        onSelectTextSize = { size ->
+                            saathiViewModel.updateTextSize(size, UserRole.SENIOR)
+                        },
+                        onToggleAutoCheckLinks = { saathiViewModel.toggleAutoCheckLinks(UserRole.SENIOR) },
+                        onToggleDailyReminder = { saathiViewModel.toggleDailyReminder(UserRole.SENIOR) },
+                        onToggleLocationSharing = { saathiViewModel.toggleLocationSharing(UserRole.SENIOR) },
+                        onSwitchRole = {
+                            LauncherHelper.saveRole(context, null)
+                            saathiViewModel.signOutSession()
+                            navController.navigate(SaathiRoutes.WELCOME) {
+                                popUpTo(SaathiRoutes.ELDERLY_HOME) { inclusive = true }
+                            }
+                        },
+                        onDismissBanner = saathiViewModel::dismissStatusBanner
+                    )
+                }
+
+                composable(SaathiRoutes.CLOSE_CONTACTS) {
+                    val localizedCtx = context.withLanguage(uiState.remoteConfig.preferredLanguage)
+                    CloseContactsScreen(
+                        contacts = uiState.closeContacts,
+                        onSaveContact = { id, name, phone, rel, photoUri ->
+                            saathiViewModel.saveCloseContact(
+                                editingId = id,
+                                name = name,
+                                phone = phone,
+                                relationship = rel,
+                                photoUri = photoUri,
+                                nameEmptyErr = localizedCtx.getString(R.string.contacts_err_name_empty),
+                                nameShortErr = localizedCtx.getString(R.string.contacts_err_name_short),
+                                phoneEmptyErr = localizedCtx.getString(R.string.contacts_err_phone_empty),
+                                phoneInvalidErr = localizedCtx.getString(R.string.contacts_err_phone_invalid),
+                                duplicateErr = localizedCtx.getString(R.string.contacts_err_duplicate)
+                            )
+                        },
+                        onDeleteContact = saathiViewModel::deleteCloseContact,
+                        onCallContact = { contact ->
+                            val opened = LauncherHelper.dialPhoneNumber(context, contact.phone)
+                            if (!opened) {
+                                saathiViewModel.showStatusBanner(
+                                    localizedCtx.getString(R.string.home_calling_contact, contact.name, contact.phone)
+                                )
+                            }
+                        },
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+
+                composable(SaathiRoutes.MY_APPS) {
+                    MyAppsScreen(
+                        installedApps = uiState.installedApps,
+                        pinnedPackageNames = uiState.pinnedPackageNames,
+                        onLaunchApp = { app ->
+                            if (!LauncherHelper.launchApp(context, app.packageName)) {
+                                saathiViewModel.showStatusBanner("Could not open ${app.label}.")
+                            }
+                        },
+                        onTogglePin = { packageName ->
+                            saathiViewModel.togglePinnedPackage(context, packageName)
+                        },
+                        onOpenSystemSettings = {
+                            LauncherHelper.openSystemSettings(context)
+                        },
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+
+                composable(SaathiRoutes.FAMILY_DASHBOARD) {
+                    FamilyDashboardScreen(
+                        state = uiState,
+                        onResolveAlert = saathiViewModel::resolveAlert,
+                        onOpenManageFather = { navController.navigate(SaathiRoutes.MANAGE_FATHER) },
+                        onOpenCloseContacts = { navController.navigate(SaathiRoutes.CLOSE_CONTACTS) },
+                        onLinkPairingCode = saathiViewModel::linkParentByPairingCode,
+                        onToggleLargeText = { saathiViewModel.toggleLargeText(UserRole.FAMILY) },
+                        onToggleAutoCheckLinks = { saathiViewModel.toggleAutoCheckLinks(UserRole.FAMILY) },
+                        onToggleDailyReminder = { saathiViewModel.toggleDailyReminder(UserRole.FAMILY) },
+                        onToggleLocationSharing = { saathiViewModel.toggleLocationSharing(UserRole.FAMILY) },
+                        onOpenDigitalGuard = { navController.navigate(SaathiRoutes.DIGITAL_GUARD) },
+                        onSwitchRole = {
+                            LauncherHelper.saveRole(context, null)
+                            saathiViewModel.signOutSession()
+                            navController.navigate(SaathiRoutes.WELCOME) {
+                                popUpTo(SaathiRoutes.FAMILY_DASHBOARD) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+
+                composable(SaathiRoutes.MANAGE_FATHER) {
+                    ManageFatherScreen(
+                        state = uiState,
+                        onSelectLanguage = { lang ->
+                            saathiViewModel.updateLanguage(lang, UserRole.FAMILY)
+                        },
+                        onSelectTextSize = { size ->
+                            saathiViewModel.updateTextSize(size, UserRole.FAMILY)
+                        },
+                        onToggleSimplifiedMode = { saathiViewModel.toggleSimplifiedMode(UserRole.FAMILY) },
+                        onToggleVoiceAssistant = { saathiViewModel.toggleVoiceAssistantEnabled(UserRole.FAMILY) },
+                        onToggleHomeShortcut = { shortcut ->
+                            saathiViewModel.toggleHomeShortcut(shortcut, UserRole.FAMILY)
+                        },
+                        onSelectSosCountdown = { secs ->
+                            saathiViewModel.updateSosCountdownSeconds(secs, UserRole.FAMILY)
+                        },
+                        onToggleLocationSharing = { saathiViewModel.toggleLocationSharing(UserRole.FAMILY) },
+                        onToggleScamWarnings = { saathiViewModel.toggleAutoCheckLinks(UserRole.FAMILY) },
+                        onToggleDailyReminder = { saathiViewModel.toggleDailyReminder(UserRole.FAMILY) },
+                        onOpenCloseContacts = { navController.navigate(SaathiRoutes.CLOSE_CONTACTS) },
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+
+                composable(SaathiRoutes.DIGITAL_GUARD) {
+                    val localizedCtx = context.withLanguage(uiState.remoteConfig.preferredLanguage)
+                    DigitalGuardScreen(
+                        inputText = uiState.digitalGuardInput,
+                        result = uiState.digitalGuardResult,
+                        onInputChange = saathiViewModel::updateDigitalGuardInput,
+                        onCheckClick = { text -> saathiViewModel.analyzeLinkOrMessage(text) },
+                        onClearClick = saathiViewModel::clearDigitalGuard,
+                        onCallFamilyHelp = {
+                            val primary = uiState.closeContacts.firstOrNull()
+                            if (primary != null) {
+                                if (!LauncherHelper.dialPhoneNumber(context, primary.phone)) {
+                                    saathiViewModel.showStatusBanner(
+                                        localizedCtx.getString(R.string.home_calling_contact, primary.name, primary.phone)
+                                    )
+                                }
+                            } else {
+                                navController.navigate(SaathiRoutes.CLOSE_CONTACTS)
+                                return@DigitalGuardScreen
+                            }
+                            navController.popBackStack()
+                        },
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+
+                composable(SaathiRoutes.SOS) {
+                    val localizedCtx = context.withLanguage(uiState.remoteConfig.preferredLanguage)
+                    EmergencyStatusScreen(
+                        isSosActive = uiState.isSosActive,
+                        isSosDispatching = uiState.isSosDispatching,
+                        hasNoContactsError = uiState.sosHasNoContactsError,
+                        hasSmsPermission = uiState.hasSmsPermission,
+                        activatedAt = uiState.sosActivatedAt,
+                        locationState = uiState.sosLocationState,
+                        recipientStatuses = uiState.sosRecipientStatuses,
+                        closeContacts = uiState.closeContacts,
+                        onPermissionsUpdated = { saathiViewModel.refreshLauncherState(context) },
+                        onRetryContact = saathiViewModel::retryFailedSms,
+                        onRetryAllFailed = saathiViewModel::retryAllFailedSms,
+                        onRefreshLocation = saathiViewModel::refreshSosLocation,
+                        onOpenCloseContacts = {
+                            saathiViewModel.markSosSafeAndFinish()
+                            navController.navigate(SaathiRoutes.CLOSE_CONTACTS) {
+                                popUpTo(SaathiRoutes.SOS) { inclusive = true }
+                            }
+                        },
+                        onCallContact = { contact ->
+                            if (!LauncherHelper.dialPhoneNumber(context, contact.phone)) {
+                                saathiViewModel.showStatusBanner(
+                                    localizedCtx.getString(R.string.home_calling_contact, contact.name, contact.phone)
+                                )
+                            }
+                        },
+                        onReturnHome = {
+                            saathiViewModel.markSosSafeAndFinish()
+                            navController.popBackStack(SaathiRoutes.ELDERLY_HOME, inclusive = false)
+                        },
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+            }
         }
     }
 }

@@ -1,3 +1,248 @@
 <resources>
     <string name="app_name">Saathi</string>
+
+    <!-- Common -->
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_close">Close</string>
+    <string name="common_done">Done</string>
+    <string name="common_save">Save</string>
+    <string name="common_call">Call</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_continue">Continue</string>
+    <string name="common_enable">Enable</string>
+    <string name="common_active">Active</string>
+    <string name="common_allow">Allow</string>
+    <string name="common_allowed">Allowed</string>
+
+    <!-- Welcome & Login -->
+    <string name="welcome_tagline">A safer, simpler,\nmore connected life.</string>
+    <string name="welcome_get_started">Get Started</string>
+    <string name="welcome_family_member">I\'m a Family Member</string>
+    <string name="welcome_senior_citizen">I\'m a Senior Citizen</string>
+    <string name="login_senior_subtitle">Simple setup — no password needed.</string>
+    <string name="login_family_subtitle">Stay connected with your parent\'s location, alerts &amp; contacts.</string>
+    <string name="login_your_phone">Your Phone Number</string>
+    <string name="login_family_email">Email or Mobile</string>
+    <string name="login_family_password">Password</string>
+    <string name="login_family_pairing_code">Pairing Code</string>
+    <string name="login_create_account">Create new family account</string>
+
+    <!-- Languages -->
+    <string name="lang_english">English</string>
+    <string name="lang_malayalam">മലയാളം (Malayalam)</string>
+    <string name="lang_hindi">हिन्दी (Hindi)</string>
+    <string name="lang_section_title">Language Settings</string>
+    <string name="lang_choose_desc">Choose the language shown across Saathi.</string>
+
+    <!-- Text Sizes -->
+    <string name="text_size_normal">Normal</string>
+    <string name="text_size_large">Large</string>
+    <string name="text_size_extra_large">Extra Large</string>
+
+    <!-- Elderly Home -->
+    <string name="home_good_morning">Good Morning!</string>
+    <string name="home_sos">SOS</string>
+    <string name="home_sos_active">SOS ACTIVE</string>
+    <string name="home_sos_tap_status">Tap to view live alert status</string>
+    <string name="home_call_family">Call\nFamily</string>
+    <string name="home_my_contacts">My\nContacts</string>
+    <string name="home_my_apps">My Apps</string>
+    <string name="home_talk_to_saathi">Talk to\nSaathi</string>
+    <string name="home_daily_checkin">Daily Check-in</string>
+    <string name="home_im_okay">I\'m okay</string>
+    <string name="home_done_today">Done today</string>
+    <string name="home_digital_guard">Digital Guard</string>
+    <string name="home_check_links">Check links</string>
+    <string name="home_allow_sos_permissions">Allow SMS &amp; GPS permissions for SOS</string>
+    <string name="home_set_default_launcher">Set Saathi as Default Home Screen</string>
+    <string name="home_set_button">Set</string>
+    <string name="home_checkin_banner">Check-in sent at %1$s. Your family is reassured.</string>
+    <string name="home_checkin_snackbar">Check-in sent! Your family knows you are doing well.</string>
+    <string name="home_request_assistance">Ask Family for Help</string>
+    <string name="home_request_assistance_sent">Assistance request sent to your family!</string>
+    <string name="home_family_updated_settings">Your family updated your settings.</string>
+    <string name="home_calling_contact">Calling %1$s (%2$s)…</string>
+
+    <!-- Elderly Bottom Nav -->
+    <string name="nav_home">Home</string>
+    <string name="nav_contacts">Contacts</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Elderly Settings -->
+    <string name="settings_title">Easy Settings</string>
+    <string name="settings_subtitle">Simple controls you or your family can adjust.</string>
+    <string name="settings_sos_permissions_title">SOS Permissions (SMS, Phone &amp; GPS)</string>
+    <string name="settings_sos_permissions_ok">SMS, Phone and Location are allowed</string>
+    <string name="settings_sos_permissions_needed">Tap to allow SMS, Phone &amp; Location permissions</string>
+    <string name="settings_launcher_active">Saathi is Your Default Home</string>
+    <string name="settings_launcher_set">Set Saathi as Default Home</string>
+    <string name="settings_launcher_active_desc">Pressing the Home button opens Saathi</string>
+    <string name="settings_launcher_set_desc">Tap to make Saathi your phone launcher</string>
+    <string name="settings_text_size">Text Size</string>
+    <string name="settings_large_text">Extra Large Text</string>
+    <string name="settings_large_text_desc">Makes greetings and buttons easier to read</string>
+    <string name="settings_scam_warn">Scam Link Warnings</string>
+    <string name="settings_scam_warn_desc">Warn me before opening unknown links</string>
+    <string name="settings_daily_reminder">Daily Check-in Reminder</string>
+    <string name="settings_daily_reminder_desc">Gentle reminder every morning</string>
+    <string name="settings_location_sharing">Family Location Sharing</string>
+    <string name="settings_location_sharing_desc">Lets family know you are safe</string>
+    <string name="settings_system_settings">Phone Wi-Fi &amp; Sound Settings</string>
+    <string name="settings_system_settings_desc">Open Android system settings</string>
+    <string name="settings_switch_role">Switch Role / Sign Out</string>
+    <string name="settings_switch_role_desc">Return to Welcome screen or open Family View</string>
+    <string name="settings_pairing_code_label">Family Pairing Code: %1$s</string>
+
+    <!-- Voice Helper -->
+    <string name="voice_title">Talk to Saathi</string>
+    <string name="voice_initial_reply">Tap a question below or speak naturally.</string>
+    <string name="voice_prompt_call">Call my first close contact</string>
+    <string name="voice_prompt_guard">Check a suspicious message</string>
+    <string name="voice_prompt_checkin">Send my Daily Check-in</string>
+    <string name="voice_disabled_notice">Voice Assistant is currently turned off by your family.</string>
+
+    <!-- Close Contacts -->
+    <string name="contacts_title">My Contacts</string>
+    <string name="contacts_subtitle">Tap Call to dial, or manage your SOS emergency contacts.</string>
+    <string name="contacts_add_button">Add Close Contact</string>
+    <string name="contacts_add_edit_button">Add or Edit Close Contacts</string>
+    <string name="contacts_empty_message">You haven\'t added any close contacts yet.</string>
+    <string name="contacts_empty_hint">Add family or trusted friends so Saathi can send them your SOS emergency SMS.</string>
+    <string name="contacts_add_first">+ Add First Contact</string>
+    <string name="contacts_form_add_title">Add Close Contact</string>
+    <string name="contacts_form_edit_title">Edit Close Contact</string>
+    <string name="contacts_pick_from_book">Select from Phone Contact Book</string>
+    <string name="contacts_add_photo">Add Photo (Optional)</string>
+    <string name="contacts_change_photo">Change Photo</string>
+    <string name="contacts_remove_photo">Remove photo</string>
+    <string name="contacts_full_name">Full Name</string>
+    <string name="contacts_phone_number">Phone Number</string>
+    <string name="contacts_relationship">Relationship</string>
+    <string name="contacts_save_new">Save Close Contact</string>
+    <string name="contacts_save_changes">Save Changes</string>
+    <string name="contacts_edit_item">Edit Contact</string>
+    <string name="contacts_delete_item">Delete Contact</string>
+    <string name="contacts_delete_title">Delete %1$s?</string>
+    <string name="contacts_delete_confirm_msg">%1$s (%2$s) will no longer receive your SOS emergency alerts.</string>
+    <string name="contacts_delete_yes">Yes, Delete Contact</string>
+    <string name="contacts_keep">Keep Contact</string>
+    <string name="contacts_err_name_empty">Please enter the contact\'s full name.</string>
+    <string name="contacts_err_name_short">Name must be at least 2 characters.</string>
+    <string name="contacts_err_phone_empty">Please enter a phone number.</string>
+    <string name="contacts_err_phone_invalid">Please enter a valid 10-digit phone number.</string>
+    <string name="contacts_err_duplicate">This phone number is already in your Close Contacts.</string>
+    <string name="rel_son">Son</string>
+    <string name="rel_daughter">Daughter</string>
+    <string name="rel_spouse">Spouse</string>
+    <string name="rel_relative">Relative</string>
+    <string name="rel_friend">Friend</string>
+    <string name="rel_other">Other</string>
+    <string name="contacts_picker_imported">Imported from your phone contacts.</string>
+    <string name="contacts_picker_no_number">Could not read phone number from selected contact.</string>
+    <string name="contacts_picker_unavailable">Phone contact picker is not available on this device.</string>
+
+    <!-- SOS Countdown & Emergency Status -->
+    <string name="sos_countdown_badge">SOS Countdown</string>
+    <string name="sos_sending_in">Sending Alert in %1$ds…</string>
+    <string name="sos_countdown_desc">Alerting your %1$d close contact(s) with your location.</string>
+    <string name="sos_countdown_checking">Checking your saved Close Contacts…</string>
+    <string name="sos_cancel">Cancel SOS</string>
+    <string name="sos_status_title">Emergency Status</string>
+    <string name="sos_sending_alert">Sending Alert…</string>
+    <string name="sos_alert_active">Emergency Alert Active</string>
+    <string name="sos_alerting_contacts">Alerting your %1$d close contact(s) with your location.</string>
+    <string name="sos_activated_at">Activated at %1$s • %2$d close contact(s)</string>
+    <string name="sos_no_contacts_error">No emergency contacts found. Please add close contacts first.</string>
+    <string name="sos_no_contacts_hint">Add at least one trusted family member or friend in My Close Contacts so Saathi can send them an SOS SMS.</string>
+    <string name="sos_go_to_contacts">Go to My Close Contacts</string>
+    <string name="sos_return_home">Return to Home Screen</string>
+    <string name="sos_current_gps">Current GPS Location</string>
+    <string name="sos_turn_on_gps">Turn On GPS</string>
+    <string name="sos_retry_gps">Retry GPS</string>
+    <string name="sos_emergency_contacts_header">Emergency Contacts (%1$d)</string>
+    <string name="sos_live_sms_status">Live SIM SMS status for each recipient</string>
+    <string name="sos_retry_all">Retry All</string>
+    <string name="sos_retry_sms">Retry SMS</string>
+    <string name="sos_sms_permission_required">SMS Permission Required</string>
+    <string name="sos_sms_permission_desc">Allow SMS access so Saathi can send your SOS alert via your SIM card.</string>
+    <string name="sos_allow_sms_retry">Allow SMS Permission &amp; Retry</string>
+    <string name="sos_open_app_settings">Open App Settings (Permissions)</string>
+    <string name="sos_android13_hint">On Android 13+, if SMS is disabled in Permissions, tap ⋮ at the top-right of App Info and choose \'Allow restricted settings\'.</string>
+    <string name="sos_perm_dialog_title">Allow SMS Permission for SOS</string>
+    <string name="sos_perm_dialog_body">Saathi needs permission to send SMS from your SIM card so it can alert your close contacts during an SOS.</string>
+    <string name="sos_perm_continue_anyway">Continue SOS Anyway</string>
+
+    <!-- SMS Status Labels -->
+    <string name="sms_status_pending">Preparing</string>
+    <string name="sms_status_submitted">Submitted</string>
+    <string name="sms_status_sent">Sent</string>
+    <string name="sms_status_delivered">Delivered</string>
+    <string name="sms_status_failed">Failed</string>
+
+    <!-- Localized SOS SMS Template -->
+    <string name="sos_location_unavailable">Location unavailable (%1$s)</string>
+    <string name="sos_loc_perm_denied">Location permission denied</string>
+    <string name="sos_loc_gps_off">GPS is turned off</string>
+    <string name="sos_loc_no_signal">GPS signal unavailable</string>
+    <string name="sos_sms_template">🚨 SAATHI EMERGENCY ALERT 🚨\n\nAn elderly family member needs immediate assistance!\n\nName: %1$s\n\nLocation: %2$s\n\nTime: %3$s\n\nPlease contact them immediately and provide assistance.</string>
+
+    <!-- Digital Guard -->
+    <string name="guard_title">Digital Guard</string>
+    <string name="guard_header">Got a strange message or link?</string>
+    <string name="guard_subheader">Paste it below before you tap. Saathi checks if it is safe.</string>
+    <string name="guard_input_label">Paste link or SMS message</string>
+    <string name="guard_input_placeholder">Example: Your electricity will be cut tonight, pay here…</string>
+    <string name="guard_paste">Paste</string>
+    <string name="guard_clear">Clear</string>
+    <string name="guard_check_button">Check Safety Now</string>
+    <string name="guard_try_samples">Try sample messages:</string>
+    <string name="guard_ask_family">Ask Family About This</string>
+    <string name="guard_sample_power">Fake Power Bill</string>
+    <string name="guard_sample_kyc">Suspicious KYC</string>
+    <string name="guard_sample_irctc">Official IRCTC</string>
+    <string name="guard_signs_title">3 Simple Safety Signs</string>
+    <string name="guard_safe">Safe</string>
+    <string name="guard_safe_desc">Official website with no scam tricks.</string>
+    <string name="guard_suspicious">Suspicious</string>
+    <string name="guard_suspicious_desc">Unknown sender or shortened link — double-check first.</string>
+    <string name="guard_dangerous">Dangerous</string>
+    <string name="guard_dangerous_desc">Scam attempt asking for urgent money, KYC or OTP.</string>
+    <string name="guard_badge_safe">SAFE</string>
+    <string name="guard_badge_suspicious">SUSPICIOUS</string>
+    <string name="guard_badge_dangerous">DANGEROUS</string>
+    <string name="guard_what_next">What to do next</string>
+
+    <!-- Family Dashboard & Manage Father's Saathi -->
+    <string name="family_greeting">Hi, %1$s!</string>
+    <string name="family_online_status">Online • %1$s</string>
+    <string name="family_location">Location</string>
+    <string name="family_alerts">Alerts</string>
+    <string name="family_contacts">Contacts</string>
+    <string name="family_remote_setup">Remote Setup</string>
+    <string name="family_history">History</string>
+    <string name="family_manage_father_title">Manage Father\'s Saathi</string>
+    <string name="family_manage_father_cta">Manage Father\'s Saathi</string>
+    <string name="family_pair_title">Link Parent\'s Profile</string>
+    <string name="family_pair_hint">Enter pairing code from father\'s phone</string>
+    <string name="family_pair_button">Link Profile</string>
+    <string name="family_home_customization">Home Screen Customization</string>
+    <string name="family_accessibility_settings">Accessibility Settings</string>
+    <string name="family_emergency_settings">Emergency Settings</string>
+    <string name="family_simplified_mode">Simplified Interface Mode</string>
+    <string name="family_simplified_mode_desc">Show only essential SOS and contact buttons</string>
+    <string name="family_voice_enabled">Voice Assistant Available</string>
+    <string name="family_voice_enabled_desc">Allow Talk to Saathi on father\'s Home screen</string>
+    <string name="family_sync_live">Synced live via Firebase</string>
+    <string name="family_sync_local">Saved locally (add google-services.json for cloud sync)</string>
+    <string name="family_sync_cloud">Cloud</string>
+    <string name="family_sync_local_badge">Local</string>
+    <string name="family_contacts_synced">%1$d emergency contact(s) synced</string>
+    <string name="family_shortcuts_subtitle">Choose shortcuts on father\'s Home screen</string>
+    <string name="family_emergency_subtitle">SOS countdown &amp; safety alerts</string>
+    <string name="family_sos_timer_label">SOS Countdown Timer</string>
+    <string name="family_sos_instant">Instant</string>
+    <string name="family_sos_seconds">%1$d sec</string>
+    <string name="family_remote_setup_note">Changes sync automatically to father\'s Saathi.</string>
 </resources>

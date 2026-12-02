@@ -1,0 +1,248 @@
+<resources>
+    <string name="app_name">साथी</string>
+
+    <!-- Common -->
+    <string name="common_back">वापस</string>
+    <string name="common_cancel">रद्द करें</string>
+    <string name="common_close">बंद करें</string>
+    <string name="common_done">हो गया</string>
+    <string name="common_save">सहेजें</string>
+    <string name="common_call">कॉल करें</string>
+    <string name="common_edit">संपादित करें</string>
+    <string name="common_delete">हटाएं</string>
+    <string name="common_continue">आगे बढ़ें</string>
+    <string name="common_enable">चालू करें</string>
+    <string name="common_active">सक्रिय</string>
+    <string name="common_allow">अनुमति दें</string>
+    <string name="common_allowed">अनुमति प्राप्त</string>
+
+    <!-- Welcome & Login -->
+    <string name="welcome_tagline">अधिक सुरक्षित, सरल और\nजुड़ा हुआ जीवन।</string>
+    <string name="welcome_get_started">शुरू करें</string>
+    <string name="welcome_family_member">मैं परिवार का सदस्य हूँ</string>
+    <string name="welcome_senior_citizen">मैं वरिष्ठ नागरिक हूँ</string>
+    <string name="login_senior_subtitle">सरल सेटअप — किसी पासवर्ड की जरूरत नहीं।</string>
+    <string name="login_family_subtitle">माता-पिता की लोकेशन, अलर्ट और संपर्कों से जुड़े रहें।</string>
+    <string name="login_your_phone">आपका फ़ोन नंबर</string>
+    <string name="login_family_email">ईमेल या मोबाइल</string>
+    <string name="login_family_password">पासवर्ड</string>
+    <string name="login_family_pairing_code">पेयरिंग कोड</string>
+    <string name="login_create_account">नया परिवार खाता बनाएं</string>
+
+    <!-- Languages -->
+    <string name="lang_english">English</string>
+    <string name="lang_malayalam">മലയാളം (Malayalam)</string>
+    <string name="lang_hindi">हिन्दी</string>
+    <string name="lang_section_title">भाषा सेटिंग्स</string>
+    <string name="lang_choose_desc">साथी ऐप की भाषा चुनें।</string>
+
+    <!-- Text Sizes -->
+    <string name="text_size_normal">सामान्य</string>
+    <string name="text_size_large">बड़ा</string>
+    <string name="text_size_extra_large">सबसे बड़ा</string>
+
+    <!-- Elderly Home -->
+    <string name="home_good_morning">सुप्रभात!</string>
+    <string name="home_sos">SOS</string>
+    <string name="home_sos_active">SOS सक्रिय</string>
+    <string name="home_sos_tap_status">लाइव अलर्ट स्थिति देखने के लिए टैप करें</string>
+    <string name="home_call_family">परिवार को\nकॉल करें</string>
+    <string name="home_my_contacts">मेरे\nसंपर्क</string>
+    <string name="home_my_apps">मेरे ऐप्स</string>
+    <string name="home_talk_to_saathi">साथी से\nबात करें</string>
+    <string name="home_daily_checkin">दैनिक चेक-इन</string>
+    <string name="home_im_okay">मैं ठीक हूँ</string>
+    <string name="home_done_today">आज हो गया</string>
+    <string name="home_digital_guard">डिजिटल गार्ड</string>
+    <string name="home_check_links">लिंक जांचें</string>
+    <string name="home_allow_sos_permissions">SOS के लिए SMS और GPS अनुमति दें</string>
+    <string name="home_set_default_launcher">साथी को डिफ़ॉल्ट होम स्क्रीन बनाएं</string>
+    <string name="home_set_button">सेट करें</string>
+    <string name="home_checkin_banner">%1$s पर चेक-इन भेजा गया। परिवार को सूचना मिल गई है।</string>
+    <string name="home_checkin_snackbar">चेक-इन भेजा गया! आपका परिवार जानता है कि आप ठीक हैं।</string>
+    <string name="home_request_assistance">परिवार से मदद मांगें</string>
+    <string name="home_request_assistance_sent">परिवार को मदद का संदेश भेज दिया गया है!</string>
+    <string name="home_family_updated_settings">आपके परिवार ने आपकी सेटिंग्स अपडेट की हैं।</string>
+    <string name="home_calling_contact">%1$s (%2$s) को कॉल किया जा रहा है…</string>
+
+    <!-- Elderly Bottom Nav -->
+    <string name="nav_home">होम</string>
+    <string name="nav_contacts">संपर्क</string>
+    <string name="nav_settings">सेटिंग्स</string>
+
+    <!-- Elderly Settings -->
+    <string name="settings_title">आसान सेटिंग्स</string>
+    <string name="settings_subtitle">सरल नियंत्रण जिन्हें आप या आपका परिवार बदल सकता है।</string>
+    <string name="settings_sos_permissions_title">SOS अनुमतियाँ (SMS, फ़ोन और GPS)</string>
+    <string name="settings_sos_permissions_ok">SMS, फ़ोन और लोकेशन की अनुमति है</string>
+    <string name="settings_sos_permissions_needed">SMS, फ़ोन और लोकेशन की अनुमति देने के लिए टैप करें</string>
+    <string name="settings_launcher_active">साथी आपका डिफ़ॉल्ट होम स्क्रीन है</string>
+    <string name="settings_launcher_set">साथी को डिफ़ॉल्ट होम बनाएं</string>
+    <string name="settings_launcher_active_desc">होम बटन दबाने पर साथी खुलेगा</string>
+    <string name="settings_launcher_set_desc">फ़ोन लॉन्चर बनाने के लिए टैप करें</string>
+    <string name="settings_text_size">अक्षरों का आकार</string>
+    <string name="settings_large_text">बहुत बड़े अक्षर</string>
+    <string name="settings_large_text_desc">बटन और शब्द पढ़ने में आसान बनाता है</string>
+    <string name="settings_scam_warn">धोखाधड़ी लिंक चेतावनी</string>
+    <string name="settings_scam_warn_desc">अनजान लिंक खोलने से पहले चेतावनी दें</string>
+    <string name="settings_daily_reminder">दैनिक चेक-इन रिमाइंडर</string>
+    <string name="settings_daily_reminder_desc">हर सुबह याद दिलाएं</string>
+    <string name="settings_location_sharing">लोकेशन साझा करना</string>
+    <string name="settings_location_sharing_desc">परिवार को आपकी सुरक्षा की जानकारी देता है</string>
+    <string name="settings_system_settings">फ़ोन वाई-फाई और आवाज़ सेटिंग्स</string>
+    <string name="settings_system_settings_desc">Android सिस्टम सेटिंग्स खोलें</string>
+    <string name="settings_switch_role">भूमिका बदलें / साइन आउट</string>
+    <string name="settings_switch_role_desc">स्वागत स्क्रीन या परिवार व्यू पर जाएं</string>
+    <string name="settings_pairing_code_label">परिवार पेयरिंग कोड: %1$s</string>
+
+    <!-- Voice Helper -->
+    <string name="voice_title">साथी से बात करें</string>
+    <string name="voice_initial_reply">नीचे दिए किसी प्रश्न पर टैप करें।</string>
+    <string name="voice_prompt_call">पहले करीबी संपर्क को कॉल करें</string>
+    <string name="voice_prompt_guard">संदिग्ध संदेश जांचें</string>
+    <string name="voice_prompt_checkin">मेरा दैनिक चेक-इन भेजें</string>
+    <string name="voice_disabled_notice">वॉइस असिस्टेंट अभी आपके परिवार द्वारा बंद है।</string>
+
+    <!-- Close Contacts -->
+    <string name="contacts_title">मेरे संपर्क</string>
+    <string name="contacts_subtitle">कॉल करने के लिए टैप करें या SOS आपातकालीन संपर्क जोड़ें।</string>
+    <string name="contacts_add_button">करीबी संपर्क जोड़ें</string>
+    <string name="contacts_add_edit_button">संपर्क जोड़ें / संपादित करें</string>
+    <string name="contacts_empty_message">आपने अभी तक कोई करीबी संपर्क नहीं जोड़ा है।</string>
+    <string name="contacts_empty_hint">आपात स्थिति में SOS SMS भेजने के लिए परिवार या मित्रों को जोड़ें।</string>
+    <string name="contacts_add_first">+ पहला संपर्क जोड़ें</string>
+    <string name="contacts_form_add_title">करीबी संपर्क जोड़ें</string>
+    <string name="contacts_form_edit_title">संपर्क संपादित करें</string>
+    <string name="contacts_pick_from_book">फ़ोन कॉन्टैक्ट बुक से चुनें</string>
+    <string name="contacts_add_photo">फ़ोटो जोड़ें (वैकल्पिक)</string>
+    <string name="contacts_change_photo">फ़ोटो बदलें</string>
+    <string name="contacts_remove_photo">फ़ोटो हटाएं</string>
+    <string name="contacts_full_name">पूरा नाम</string>
+    <string name="contacts_phone_number">फ़ोन नंबर</string>
+    <string name="contacts_relationship">रिश्ता</string>
+    <string name="contacts_save_new">संपर्क सहेजें</string>
+    <string name="contacts_save_changes">बदलाव सहेजें</string>
+    <string name="contacts_edit_item">संपादित करें</string>
+    <string name="contacts_delete_item">हटाएं</string>
+    <string name="contacts_delete_title">%1$s को हटाएं?</string>
+    <string name="contacts_delete_confirm_msg">%1$s (%2$s) को अब SOS आपातकालीन अलर्ट नहीं मिलेंगे।</string>
+    <string name="contacts_delete_yes">हाँ, हटाएं</string>
+    <string name="contacts_keep">संपर्क रखें</string>
+    <string name="contacts_err_name_empty">कृपया पूरा नाम दर्ज करें।</string>
+    <string name="contacts_err_name_short">नाम कम से कम 2 अक्षरों का होना चाहिए।</string>
+    <string name="contacts_err_phone_empty">कृपया फ़ोन नंबर दर्ज करें।</string>
+    <string name="contacts_err_phone_invalid">कृपया मान्य 10 अंकों का फ़ोन नंबर दर्ज करें।</string>
+    <string name="contacts_err_duplicate">यह नंबर पहले से आपके करीबी संपर्कों में है।</string>
+    <string name="rel_son">बेटा</string>
+    <string name="rel_daughter">बेटी</string>
+    <string name="rel_spouse">जीवनसाथी</string>
+    <string name="rel_relative">रिश्तेदार</string>
+    <string name="rel_friend">मित्र</string>
+    <string name="rel_other">अन्य</string>
+    <string name="contacts_picker_imported">आपके फ़ोन संपर्कों से आयात किया गया।</string>
+    <string name="contacts_picker_no_number">चयनित संपर्क से फ़ोन नंबर नहीं पढ़ा जा सका।</string>
+    <string name="contacts_picker_unavailable">इस डिवाइस पर फ़ोन संपर्क पिकर उपलब्ध नहीं है।</string>
+
+    <!-- SOS Countdown & Emergency Status -->
+    <string name="sos_countdown_badge">SOS काउंटडाउन</string>
+    <string name="sos_sending_in">%1$d सेकंड में अलर्ट भेजा जा रहा है…</string>
+    <string name="sos_countdown_desc">आपकी लोकेशन के साथ %1$d करीबी संपर्कों को SMS भेजा जाएगा।</string>
+    <string name="sos_countdown_checking">आपके करीबी संपर्क जांचे जा रहे हैं…</string>
+    <string name="sos_cancel">SOS रद्द करें</string>
+    <string name="sos_status_title">आपातकालीन स्थिति</string>
+    <string name="sos_sending_alert">अलर्ट भेजा जा रहा है…</string>
+    <string name="sos_alert_active">आपातकालीन अलर्ट सक्रिय है</string>
+    <string name="sos_alerting_contacts">आपकी लोकेशन के साथ %1$d करीबी संपर्कों को सूचित किया जा रहा है।</string>
+    <string name="sos_activated_at">%1$s पर सक्रिय • %2$d संपर्क</string>
+    <string name="sos_no_contacts_error">कोई आपातकालीन संपर्क नहीं मिला। कृपया पहले करीबी संपर्क जोड़ें।</string>
+    <string name="sos_no_contacts_hint">SOS SMS भेजने के लिए मेरे संपर्कों में कम से कम एक परिवार सदस्य जोड़ें।</string>
+    <string name="sos_go_to_contacts">मेरे संपर्कों पर जाएं</string>
+    <string name="sos_return_home">होम स्क्रीन पर लौटें</string>
+    <string name="sos_current_gps">वर्तमान GPS लोकेशन</string>
+    <string name="sos_turn_on_gps">GPS चालू करें</string>
+    <string name="sos_retry_gps">GPS पुनः प्रयास करें</string>
+    <string name="sos_emergency_contacts_header">आपातकालीन संपर्क (%1$d)</string>
+    <string name="sos_live_sms_status">प्रत्येक संपर्क के लिए लाइव SIM SMS स्थिति</string>
+    <string name="sos_retry_all">सभी पुनः भेजें</string>
+    <string name="sos_retry_sms">SMS पुनः भेजें</string>
+    <string name="sos_sms_permission_required">SMS अनुमति आवश्यक है</string>
+    <string name="sos_sms_permission_desc">सिम कार्ड से SOS अलर्ट भेजने के लिए SMS की अनुमति दें।</string>
+    <string name="sos_allow_sms_retry">SMS अनुमति दें और पुनः भेजें</string>
+    <string name="sos_open_app_settings">ऐप सेटिंग्स खोलें</string>
+    <string name="sos_android13_hint">Android 13+ में SMS बंद हो तो App Info > ⋮ > Allow restricted settings चुनें।</string>
+    <string name="sos_perm_dialog_title">SOS के लिए SMS अनुमति दें</string>
+    <string name="sos_perm_dialog_body">आपात स्थिति में सिम से SMS भेजने के लिए साथी को अनुमति चाहिए।</string>
+    <string name="sos_perm_continue_anyway">फिर भी SOS जारी रखें</string>
+
+    <!-- SMS Status Labels -->
+    <string name="sms_status_pending">तैयारी हो रही है</string>
+    <string name="sms_status_submitted">सबमिट हुआ</string>
+    <string name="sms_status_sent">भेजा गया</string>
+    <string name="sms_status_delivered">पहुँच गया</string>
+    <string name="sms_status_failed">विफल</string>
+
+    <!-- Localized SOS SMS Template -->
+    <string name="sos_location_unavailable">लोकेशन उपलब्ध नहीं (%1$s)</string>
+    <string name="sos_loc_perm_denied">लोकेशन अनुमति अस्वीकृत</string>
+    <string name="sos_loc_gps_off">GPS बंद है</string>
+    <string name="sos_loc_no_signal">GPS सिग्नल उपलब्ध नहीं</string>
+    <string name="sos_sms_template">🚨 साथी आपातकालीन अलर्ट (SAATHI SOS) 🚨\n\nपरिवार के बुजुर्ग सदस्य को तुरंत सहायता की आवश्यकता है!\n\nनाम: %1$s\n\nलोकेशन: %2$s\n\nसमय: %3$s\n\nकृपया तुरंत कॉल करें और सहायता प्रदान करें।</string>
+
+    <!-- Digital Guard -->
+    <string name="guard_title">डिजिटल गार्ड</string>
+    <string name="guard_header">कोई अजीब संदेश या लिंक मिला?</string>
+    <string name="guard_subheader">टैप करने से पहले नीचे पेस्ट करें। साथी जांचेगा कि यह सुरक्षित है या नहीं।</string>
+    <string name="guard_input_label">लिंक या SMS संदेश पेस्ट करें</string>
+    <string name="guard_input_placeholder">उदाहरण: आज रात बिजली कट जाएगी, यहाँ भुगतान करें…</string>
+    <string name="guard_paste">पेस्ट करें</string>
+    <string name="guard_clear">साफ़ करें</string>
+    <string name="guard_check_button">सुरक्षा जांचें</string>
+    <string name="guard_try_samples">उदाहरण आज़माएं:</string>
+    <string name="guard_ask_family">परिवार से इस बारे में पूछें</string>
+    <string name="guard_sample_power">नकली बिजली बिल</string>
+    <string name="guard_sample_kyc">संदिग्ध KYC</string>
+    <string name="guard_sample_irctc">आधिकारिक IRCTC</string>
+    <string name="guard_signs_title">3 सरल सुरक्षा संकेत</string>
+    <string name="guard_safe">सुरक्षित</string>
+    <string name="guard_safe_desc">आधिकारिक वेबसाइट, कोई धोखाधड़ी नहीं।</string>
+    <string name="guard_suspicious">संदिग्ध</string>
+    <string name="guard_suspicious_desc">अज्ञात प्रेषक या छोटा लिंक — पहले जांच करें।</string>
+    <string name="guard_dangerous">खतरनाक</string>
+    <string name="guard_dangerous_desc">तुरंत पैसे, KYC या OTP मांगने वाला धोखा।</string>
+    <string name="guard_badge_safe">सुरक्षित</string>
+    <string name="guard_badge_suspicious">संदिग्ध</string>
+    <string name="guard_badge_dangerous">खतरनाक</string>
+    <string name="guard_what_next">आगे क्या करें</string>
+
+    <!-- Family Dashboard & Manage Father's Saathi -->
+    <string name="family_greeting">नमस्ते, %1$s!</string>
+    <string name="family_online_status">ऑनलाइन • %1$s</string>
+    <string name="family_location">लोकेशन</string>
+    <string name="family_alerts">अलर्ट्स</string>
+    <string name="family_contacts">संपर्क</string>
+    <string name="family_remote_setup">रिमोट सेटअप</string>
+    <string name="family_history">इतिहास</string>
+    <string name="family_manage_father_title">पिताजी का साथी प्रबंधित करें</string>
+    <string name="family_manage_father_cta">पिताजी का साथी प्रबंधित करें</string>
+    <string name="family_pair_title">माता-पिता की प्रोफ़ाइल जोड़ें</string>
+    <string name="family_pair_hint">पिताजी के फ़ोन से पेयरिंग कोड दर्ज करें</string>
+    <string name="family_pair_button">प्रोफ़ाइल लिंक करें</string>
+    <string name="family_home_customization">होम स्क्रीन कस्टमाइज़ेशन</string>
+    <string name="family_accessibility_settings">सुगम्यता सेटिंग्स</string>
+    <string name="family_emergency_settings">आपातकालीन सेटिंग्स</string>
+    <string name="family_simplified_mode">सरल इंटरफ़ेस मोड</string>
+    <string name="family_simplified_mode_desc">केवल आवश्यक SOS और संपर्क बटन दिखाएं</string>
+    <string name="family_voice_enabled">वॉइस असिस्टेंट उपलब्ध</string>
+    <string name="family_voice_enabled_desc">पिताजी की होम स्क्रीन पर साथी से बात करने की अनुमति दें</string>
+    <string name="family_sync_live">Firebase द्वारा लाइव सिंक</string>
+    <string name="family_sync_local">लोकल सेव (क्लाउड सिंक के लिए google-services.json जोड़ें)</string>
+    <string name="family_sync_cloud">क्लाउड</string>
+    <string name="family_sync_local_badge">लोकल</string>
+    <string name="family_contacts_synced">%1$d आपातकालीन संपर्क सिंक किए गए</string>
+    <string name="family_shortcuts_subtitle">पिताजी की होम स्क्रीन पर शॉर्टकट चुनें</string>
+    <string name="family_emergency_subtitle">SOS काउंटडाउन और सुरक्षा अलर्ट</string>
+    <string name="family_sos_timer_label">SOS काउंटडाउन टाइमर</string>
+    <string name="family_sos_instant">तुरंत</string>
+    <string name="family_sos_seconds">%1$d सेकंड</string>
+    <string name="family_remote_setup_note">बदलाव अपने आप पिताजी के साथी में सिंक हो जाते हैं।</string>
+</resources>
