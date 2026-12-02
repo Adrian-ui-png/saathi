@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +45,8 @@ fun SaathiSurfaceCard(
     modifier: Modifier = Modifier,
     containerColor: Color = CardWhite,
     borderColor: Color = BorderSoft,
+    borderBrush: Brush? = null,
+    backgroundBrush: Brush? = null,
     cornerRadius: Dp = 24.dp,
     elevation: Dp = 3.dp,
     contentPadding: PaddingValues = PaddingValues(18.dp),
@@ -62,28 +65,44 @@ fun SaathiSurfaceCard(
         scaleX = scale
         scaleY = scale
     }
+    val stroke = if (borderBrush != null) {
+        BorderStroke(1.1.dp, borderBrush)
+    } else {
+        BorderStroke(1.dp, borderColor)
+    }
+    val effectiveColor = if (backgroundBrush != null) Color.Transparent else containerColor
+    val effectiveElevation = if (backgroundBrush != null || effectiveColor.alpha < 0.99f) 0.dp else elevation
+
+    val innerColumn: @Composable () -> Unit = {
+        val colMod = if (backgroundBrush != null) {
+            Modifier.background(backgroundBrush).padding(contentPadding)
+        } else {
+            Modifier.padding(contentPadding)
+        }
+        Column(modifier = colMod, content = content)
+    }
 
     if (onClick != null) {
         Surface(
             onClick = onClick,
             modifier = cardModifier,
             shape = shape,
-            color = containerColor,
-            shadowElevation = elevation,
-            border = BorderStroke(1.dp, borderColor),
+            color = effectiveColor,
+            shadowElevation = effectiveElevation,
+            border = stroke,
             interactionSource = interactionSource
         ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
+            innerColumn()
         }
     } else {
         Surface(
             modifier = cardModifier,
             shape = shape,
-            color = containerColor,
-            shadowElevation = elevation,
-            border = BorderStroke(1.dp, borderColor)
+            color = effectiveColor,
+            shadowElevation = effectiveElevation,
+            border = stroke
         ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
+            innerColumn()
         }
     }
 }

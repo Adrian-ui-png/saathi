@@ -488,4 +488,18 @@
     <string name="task_upcoming_label">%1$s-ന്</string>
     <string name="task_action_done">ചെയ്തു</string>
     <string name="task_action_skip">ഒഴിവാക്കുക</string>
+
+    <!-- Custom Home Screen Wallpaper -->
+    <string name="settings_wallpaper_title">ഹോം സ്‌ക്രീൻ വാൾപേപ്പർ</string>
+    <string name="settings_wallpaper_desc_default">നിങ്ങളുടെ ഹോം സ്‌ക്രീനിനായി ഇഷ്ടപ്പെട്ട ഒരു ചിത്രം തിരഞ്ഞെടുക്കൂ</string>
+    <string name="settings_wallpaper_desc_custom">സ്വന്തം ചിത്രം ഹോം വാൾപേപ്പറായി സജ്ജമാക്കി</string>
+    <string name="settings_change_wallpaper">വാൾപേപ്പർ മാറ്റുക</string>
+    <string name="settings_reset_wallpaper">പഴയത് ഉപയോഗിക്കുക</string>
+    <string name="wallpaper_preview_title">വാൾപേപ്പർ പ്രിവ്യൂ</string>
+    <string name="wallpaper_preview_hint">നിങ്ങളുടെ ഹോം സ്‌ക്രീൻ ഇതുപോലെയായിരിക്കും.</string>
+    <string name="wallpaper_apply_button">വാൾപേപ്പർ സജ്ജമാക്കുക</string>
+    <string name="wallpaper_choose_another">മറ്റൊന്ന് തിരഞ്ഞെടുക്കുക</string>
+    <string name="wallpaper_applied_snackbar">ഹോം വാൾപേപ്പർ മാറ്റിയിരിക്കുന്നു!</string>
+    <string name="wallpaper_reset_snackbar">സാധാരണ പശ്ചാത്തലത്തിലേക്ക് മാറ്റി.</string>
+    <string name="wallpaper_error_load">ഈ ചിത്രം തുറക്കാൻ കഴിഞ്ഞില്ല. മറ്റൊരു ചിത്രം ശ്രമിക്കൂ.</string>
 </resources>

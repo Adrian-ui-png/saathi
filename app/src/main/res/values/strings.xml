@@ -488,4 +488,18 @@
     <string name="task_upcoming_label">For %1$s</string>
     <string name="task_action_done">Done</string>
     <string name="task_action_skip">Skip</string>
+
+    <!-- Custom Home Screen Wallpaper -->
+    <string name="settings_wallpaper_title">Home Screen Wallpaper</string>
+    <string name="settings_wallpaper_desc_default">Choose a favourite photo for your home screen</string>
+    <string name="settings_wallpaper_desc_custom">Personal photo set as your home wallpaper</string>
+    <string name="settings_change_wallpaper">Change Wallpaper</string>
+    <string name="settings_reset_wallpaper">Use Default</string>
+    <string name="wallpaper_preview_title">Preview Wallpaper</string>
+    <string name="wallpaper_preview_hint">This is how your Home screen will look.</string>
+    <string name="wallpaper_apply_button">Apply Wallpaper</string>
+    <string name="wallpaper_choose_another">Choose Another</string>
+    <string name="wallpaper_applied_snackbar">Home wallpaper updated!</string>
+    <string name="wallpaper_reset_snackbar">Restored default warm cream background.</string>
+    <string name="wallpaper_error_load">Could not load that image. Please try another photo.</string>
 </resources>

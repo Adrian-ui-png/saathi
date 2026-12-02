@@ -16,6 +16,7 @@ import com.saathi.app.model.HomeShortcutOption
 import com.saathi.app.model.RemoteElderlyConfig
 import com.saathi.app.model.UserRole
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 private val Context.saathiConfigDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -25,6 +26,8 @@ private val Context.saathiConfigDataStore: DataStore<Preferences> by preferences
 interface SaathiPreferencesGateway {
     val configFlow: Flow<RemoteElderlyConfig>
     suspend fun saveConfig(config: RemoteElderlyConfig)
+    val homeWallpaperUriFlow: Flow<String?> get() = flowOf(null)
+    suspend fun saveHomeWallpaperUri(uri: String?) {}
 }
 
 class DataStoreSaathiPreferences(
@@ -63,6 +66,7 @@ class DataStoreSaathiPreferences(
         val INTERESTS_SETUP_COMPLETED = booleanPreferencesKey("interests_setup_completed")
         val INTERESTS_UPDATED_AT_MILLIS = longPreferencesKey("interests_updated_at_millis")
         val INTERESTS_UPDATED_BY_ROLE = stringPreferencesKey("interests_updated_by_role")
+        val HOME_WALLPAPER_URI = stringPreferencesKey("elderly_home_wallpaper_uri")
     }
 
     private fun decodeDelimitedList(raw: String?): List<String> =
@@ -169,6 +173,21 @@ class DataStoreSaathiPreferences(
                 prefs[Keys.INTERESTS_UPDATED_BY_ROLE] = config.interestsUpdatedByRole.name
             } else {
                 prefs.remove(Keys.INTERESTS_UPDATED_BY_ROLE)
+            }
+        }
+    }
+
+    override val homeWallpaperUriFlow: Flow<String?> =
+        context.saathiConfigDataStore.data.map { prefs ->
+            prefs[Keys.HOME_WALLPAPER_URI]?.takeIf { it.isNotBlank() }
+        }
+
+    override suspend fun saveHomeWallpaperUri(uri: String?) {
+        context.saathiConfigDataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) {
+                prefs.remove(Keys.HOME_WALLPAPER_URI)
+            } else {
+                prefs[Keys.HOME_WALLPAPER_URI] = uri
             }
         }
     }

@@ -111,7 +111,9 @@ fun SirenBeaconIcon(
 fun SosHeroBannerButton(
     isSosActive: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    containerAlpha: Float = 1f,
+    borderStroke: BorderStroke? = null
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "sos_pulse")
     val pulseScale by infiniteTransition.animateFloat(
@@ -124,14 +126,16 @@ fun SosHeroBannerButton(
         label = "sos_pulse_scale"
     )
 
+    val baseColor = if (isSosActive) EmergencyRedDark else EmergencyRed
     Surface(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 166.dp),
         shape = RoundedCornerShape(28.dp),
-        color = if (isSosActive) EmergencyRedDark else EmergencyRed,
-        shadowElevation = 6.dp
+        color = baseColor.copy(alpha = containerAlpha.coerceIn(0.6f, 1f)),
+        shadowElevation = if (containerAlpha < 0.99f) 0.dp else 6.dp,
+        border = borderStroke
     ) {
         Column(
             modifier = Modifier

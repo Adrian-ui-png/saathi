@@ -488,4 +488,18 @@
     <string name="task_upcoming_label">%1$s के लिए</string>
     <string name="task_action_done">हो गया</string>
     <string name="task_action_skip">छोड़ें</string>
+
+    <!-- Custom Home Screen Wallpaper -->
+    <string name="settings_wallpaper_title">होम स्क्रीन वॉलपेपर</string>
+    <string name="settings_wallpaper_desc_default">अपनी होम स्क्रीन के लिए मनपसंद फ़ोटो चुनें</string>
+    <string name="settings_wallpaper_desc_custom">आपकी चुनी हुई फ़ोटो होम वॉलपेपर के रूप में सेट है</string>
+    <string name="settings_change_wallpaper">वॉलपेपर बदलें</string>
+    <string name="settings_reset_wallpaper">डिफ़ॉल्ट उपयोग करें</string>
+    <string name="wallpaper_preview_title">वॉलपेपर पूर्वावलोकन</string>
+    <string name="wallpaper_preview_hint">आपकी होम स्क्रीन कुछ ऐसी दिखेगी।</string>
+    <string name="wallpaper_apply_button">वॉलपेपर लगाएं</string>
+    <string name="wallpaper_choose_another">दूसरा चुनें</string>
+    <string name="wallpaper_applied_snackbar">होम वॉलपेपर अपडेट हो गया!</string>
+    <string name="wallpaper_reset_snackbar">डिफ़ॉल्ट क्रीम बैकग्राउंड वापस सेट हो गया।</string>
+    <string name="wallpaper_error_load">यह फ़ोटो लोड नहीं हो सकी। कृपया कोई दूसरी फ़ोटो चुनें।</string>
 </resources>

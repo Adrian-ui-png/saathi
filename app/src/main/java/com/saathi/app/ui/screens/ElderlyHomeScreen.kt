@@ -2,12 +2,16 @@ package com.saathi.app.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +56,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -76,13 +81,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -92,9 +103,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.saathi.app.R
+import com.saathi.app.data.WallpaperBitmapResult
+import com.saathi.app.data.WallpaperStorage
 import com.saathi.app.launcher.LauncherHelper
 import com.saathi.app.model.AppLanguage
 import com.saathi.app.model.CloseContact
@@ -121,6 +135,7 @@ import com.saathi.app.ui.theme.LightBlueAccent
 import com.saathi.app.ui.theme.SaathiTheme
 import com.saathi.app.ui.theme.SafeGreenAccent
 import com.saathi.app.ui.theme.SafeGreenBg
+import com.saathi.app.ui.theme.SageWave
 import com.saathi.app.ui.theme.SoftMint
 import com.saathi.app.ui.theme.SoftMintAccent
 import com.saathi.app.ui.theme.SunGold
@@ -129,7 +144,9 @@ import com.saathi.app.ui.theme.TextSecondary
 import com.saathi.app.ui.theme.WarmAmberAccent
 import com.saathi.app.ui.theme.WarmAmberBg
 import com.saathi.app.ui.theme.WarmSand
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
@@ -150,6 +167,8 @@ fun ElderlyHomeScreen(
     onOpenWellbeing: () -> Unit = {},
     onOpenInterestsPreferences: () -> Unit = {},
     onUpdateMissionStatus: (String, FamilyTaskStatus) -> Unit = { _, _ -> },
+    onApplyWallpaper: (String) -> Unit = {},
+    onResetWallpaper: () -> Unit = {},
     onDailyCheckIn: () -> Unit,
     onRequestAssistance: () -> Unit,
     onDismissFamilyUpdatedBanner: () -> Unit,
@@ -176,6 +195,38 @@ fun ElderlyHomeScreen(
     val defaultVoiceReply = stringResource(R.string.voice_initial_reply)
     var voiceReply by remember(defaultVoiceReply) { mutableStateOf(defaultVoiceReply) }
     val snackbarHostState = remember { SnackbarHostState() }
+    var pendingWallpaperPreviewUri by remember { mutableStateOf<Uri?>(null) }
+
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            pendingWallpaperPreviewUri = uri
+        }
+    }
+
+    val launchWallpaperPicker: () -> Unit = {
+        runCatching {
+            wallpaperPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }
+    }
+
+    val wallpaperResult by produceState<WallpaperBitmapResult?>(
+        initialValue = null,
+        key1 = state.homeWallpaperUri
+    ) {
+        val uri = state.homeWallpaperUri
+        value = if (uri.isNullOrBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                WallpaperStorage.decodeWallpaperWithLuminance(context, uri)
+            }
+        }
+    }
+    val showHomeWallpaper = state.currentSeniorTab == SeniorTab.HOME && wallpaperResult != null
 
     val sosPermissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -243,78 +294,143 @@ fun ElderlyHomeScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = CreamBackground,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            SeniorBottomNavBar(
-                selectedTab = state.currentSeniorTab,
-                onSelectTab = onSelectTab
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        CreamBackground,
+                        SageWave.copy(alpha = 0.28f),
+                        CreamBackground
+                    )
+                )
             )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .statusBarsPadding()
-        ) {
-            when (state.currentSeniorTab) {
-                SeniorTab.HOME -> SeniorHomeTabContent(
-                    state = state,
-                    onSosClick = handleSosPressed,
-                    onRequestSosPermissions = { requestAllSosPermissions(false) },
-                    onCallFamilyClick = {
-                        val first = state.closeContacts.firstOrNull()
-                        if (first != null && state.closeContacts.size == 1) {
-                            onCallContact(first)
-                        } else if (state.closeContacts.isNotEmpty()) {
-                            onSelectTab(SeniorTab.CONTACTS)
-                        } else {
-                            onOpenCloseContacts()
-                        }
-                    },
-                    onOpenCloseContacts = onOpenCloseContacts,
-                    onMyAppsClick = onOpenMyApps,
-                    onVoiceAssistantClick = {
-                        if (onOpenCompanion != null) onOpenCompanion() else showVoiceSheet = true
-                    },
-                    onOpenDigitalGuard = onOpenDigitalGuard,
-                    onOpenWellbeing = onOpenWellbeing,
-                    onUpdateMissionStatus = onUpdateMissionStatus,
-                    onDailyCheckIn = onDailyCheckIn,
-                    onRequestAssistance = onRequestAssistance,
-                    onDismissFamilyUpdatedBanner = onDismissFamilyUpdatedBanner,
-                    onRespondToPairingRequest = onRespondToPairingRequest,
-                    onSetDefaultLauncher = onSetDefaultLauncher
+    ) {
+        if (showHomeWallpaper) {
+            val activeWallpaper = wallpaperResult!!
+            Image(
+                bitmap = activeWallpaper.imageBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize()
+            )
+            val scrimStops = if (activeWallpaper.isTopDark) {
+                arrayOf(
+                    0.0f to Color.Black.copy(alpha = 0.44f),
+                    0.28f to Color.Black.copy(alpha = 0.16f),
+                    1.0f to Color.Black.copy(alpha = 0.08f)
                 )
-
-                SeniorTab.CONTACTS -> SeniorContactsTabContent(
-                    contacts = state.closeContacts,
-                    onOpenCloseContacts = onOpenCloseContacts,
-                    onCallContact = onCallContact
-                )
-
-                SeniorTab.SETTINGS -> SeniorSettingsTabContent(
-                    state = state,
-                    onRequestSosPermissions = { requestAllSosPermissions(false) },
-                    onOpenAppPermissionsSettings = { LauncherHelper.openAppPermissionsSettings(context) },
-                    onSetDefaultLauncher = onSetDefaultLauncher,
-                    onOpenSystemSettings = onOpenSystemSettings,
-                    onSelectLanguage = onSelectLanguage,
-                    onSelectTextSize = onSelectTextSize,
-                    onOpenInterestsPreferences = onOpenInterestsPreferences,
-                    onToggleAutoCheckLinks = onToggleAutoCheckLinks,
-                    onToggleDailyReminder = onToggleDailyReminder,
-                    onToggleLocationSharing = onToggleLocationSharing,
-                    onGeneratePairingCode = onGeneratePairingCode,
-                    onRespondToPairingRequest = onRespondToPairingRequest,
-                    onRevokeFamilyMember = onRevokeFamilyMember,
-                    onSwitchRole = onSwitchRole
+            } else {
+                arrayOf(
+                    0.0f to CreamBackground.copy(alpha = 0.56f),
+                    0.28f to CreamBackground.copy(alpha = 0.16f),
+                    1.0f to Color.Transparent
                 )
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(colorStops = scrimStops))
+            )
         }
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                SeniorBottomNavBar(
+                    selectedTab = state.currentSeniorTab,
+                    hasWallpaper = showHomeWallpaper,
+                    onSelectTab = onSelectTab
+                )
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .statusBarsPadding()
+            ) {
+                when (state.currentSeniorTab) {
+                    SeniorTab.HOME -> SeniorHomeTabContent(
+                        state = state,
+                        hasWallpaper = showHomeWallpaper,
+                        isWallpaperTopDark = wallpaperResult?.isTopDark == true,
+                        onSosClick = handleSosPressed,
+                        onRequestSosPermissions = { requestAllSosPermissions(false) },
+                        onCallFamilyClick = {
+                            val first = state.closeContacts.firstOrNull()
+                            if (first != null && state.closeContacts.size == 1) {
+                                onCallContact(first)
+                            } else if (state.closeContacts.isNotEmpty()) {
+                                onSelectTab(SeniorTab.CONTACTS)
+                            } else {
+                                onOpenCloseContacts()
+                            }
+                        },
+                        onOpenCloseContacts = onOpenCloseContacts,
+                        onMyAppsClick = onOpenMyApps,
+                        onVoiceAssistantClick = {
+                            if (onOpenCompanion != null) onOpenCompanion() else showVoiceSheet = true
+                        },
+                        onOpenDigitalGuard = onOpenDigitalGuard,
+                        onOpenWellbeing = onOpenWellbeing,
+                        onUpdateMissionStatus = onUpdateMissionStatus,
+                        onDailyCheckIn = onDailyCheckIn,
+                        onRequestAssistance = onRequestAssistance,
+                        onDismissFamilyUpdatedBanner = onDismissFamilyUpdatedBanner,
+                        onRespondToPairingRequest = onRespondToPairingRequest,
+                        onSetDefaultLauncher = onSetDefaultLauncher
+                    )
+
+                    SeniorTab.CONTACTS -> SeniorContactsTabContent(
+                        contacts = state.closeContacts,
+                        onOpenCloseContacts = onOpenCloseContacts,
+                        onCallContact = onCallContact
+                    )
+
+                    SeniorTab.SETTINGS -> SeniorSettingsTabContent(
+                        state = state,
+                        onRequestSosPermissions = { requestAllSosPermissions(false) },
+                        onOpenAppPermissionsSettings = { LauncherHelper.openAppPermissionsSettings(context) },
+                        onSetDefaultLauncher = onSetDefaultLauncher,
+                        onOpenSystemSettings = onOpenSystemSettings,
+                        onSelectLanguage = onSelectLanguage,
+                        onSelectTextSize = onSelectTextSize,
+                        onChangeWallpaperClick = launchWallpaperPicker,
+                        onResetWallpaper = onResetWallpaper,
+                        onOpenInterestsPreferences = onOpenInterestsPreferences,
+                        onToggleAutoCheckLinks = onToggleAutoCheckLinks,
+                        onToggleDailyReminder = onToggleDailyReminder,
+                        onToggleLocationSharing = onToggleLocationSharing,
+                        onGeneratePairingCode = onGeneratePairingCode,
+                        onRespondToPairingRequest = onRespondToPairingRequest,
+                        onRevokeFamilyMember = onRevokeFamilyMember,
+                        onSwitchRole = onSwitchRole
+                    )
+                }
+            }
+        }
+    }
+
+    val previewUri = pendingWallpaperPreviewUri
+    if (previewUri != null) {
+        WallpaperPreviewDialog(
+            previewUri = previewUri,
+            onApply = {
+                val chosen = previewUri.toString()
+                pendingWallpaperPreviewUri = null
+                onApplyWallpaper(chosen)
+            },
+            onChooseAnother = {
+                pendingWallpaperPreviewUri = null
+                launchWallpaperPicker()
+            },
+            onDismiss = { pendingWallpaperPreviewUri = null }
+        )
     }
 
     if (showSmsPermissionDialog) {
@@ -434,9 +550,36 @@ fun ElderlyHomeScreen(
     }
 }
 
+private fun glassBackgroundBrush(
+    hasWallpaper: Boolean,
+    tint: Color = CardWhite
+): Brush {
+    val topAlpha = if (hasWallpaper) 0.74f else 0.88f
+    val bottomAlpha = if (hasWallpaper) 0.64f else 0.80f
+    return Brush.verticalGradient(
+        colors = listOf(
+            tint.copy(alpha = topAlpha),
+            tint.copy(alpha = bottomAlpha)
+        )
+    )
+}
+
+private fun glassBorderBrush(
+    hasWallpaper: Boolean,
+    accentBorder: Color? = null
+): Brush =
+    Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (hasWallpaper) 0.84f else 0.90f),
+            (accentBorder ?: BorderSoft).copy(alpha = if (hasWallpaper) 0.48f else 0.62f)
+        )
+    )
+
 @Composable
 private fun SeniorHomeTabContent(
     state: SaathiUiState,
+    hasWallpaper: Boolean,
+    isWallpaperTopDark: Boolean,
     onSosClick: () -> Unit,
     onRequestSosPermissions: () -> Unit,
     onCallFamilyClick: () -> Unit,
@@ -459,6 +602,23 @@ private fun SeniorHomeTabContent(
     val showCheckIn = !cfg.simplifiedMode && (HomeShortcutOption.DAILY_CHECKIN in enabled)
     val showGuard = !cfg.simplifiedMode && (HomeShortcutOption.DIGITAL_GUARD in enabled)
 
+    val useLightHeaderInk = hasWallpaper && isWallpaperTopDark
+    val headerTextColor = if (useLightHeaderInk) Color(0xFFFFFCF7) else TextPrimary
+    val quoteHeadingColor = if (useLightHeaderInk) Color(0xFFDCECE4) else DeepTeal
+    val headerShadow = when {
+        useLightHeaderInk -> Shadow(
+            color = Color.Black.copy(alpha = 0.50f),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 6f
+        )
+        hasWallpaper -> Shadow(
+            color = CreamBackground.copy(alpha = 0.80f),
+            offset = Offset(0f, 1f),
+            blurRadius = 5f
+        )
+        else -> null
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -466,41 +626,50 @@ private fun SeniorHomeTabContent(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Greeting Header: Sun icon + "Good Morning!"
-        Row(
+        // Greeting + Daily Inspirational Quote: left-aligned directly over the wallpaper (no surrounding box)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 6.dp, bottom = 2.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.WbSunny,
-                contentDescription = null,
-                tint = SunGold,
-                modifier = Modifier.size(32.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = stringResource(R.string.home_good_morning),
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WbSunny,
+                    contentDescription = null,
+                    tint = SunGold,
+                    modifier = Modifier.size(30.dp)
                 )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.home_good_morning),
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        color = headerTextColor,
+                        fontWeight = FontWeight.Bold,
+                        shadow = headerShadow
+                    )
+                )
+            }
+
+            DailyQuoteSection(
+                userKey = cfg.elderlyId.ifBlank { state.currentUser?.uid.orEmpty() },
+                headingColor = quoteHeadingColor,
+                quoteColor = headerTextColor.copy(alpha = 0.94f),
+                textShadow = headerShadow
             )
         }
-
-        // Daily inspirational thought directly beneath the greeting
-        DailyQuoteCard(
-            userKey = cfg.elderlyId.ifBlank { state.currentUser?.uid.orEmpty() }
-        )
 
         // Friendly remote-update notification banner when family updates settings
         AnimatedVisibility(visible = state.showFamilyUpdatedBanner) {
             SaathiSurfaceCard(
-                containerColor = SoftMint,
-                borderColor = SoftMintAccent.copy(alpha = 0.35f),
-                elevation = 1.dp,
+                backgroundBrush = glassBackgroundBrush(hasWallpaper, SoftMint),
+                borderBrush = glassBorderBrush(hasWallpaper, SoftMintAccent),
+                elevation = 0.dp,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -544,9 +713,9 @@ private fun SeniorHomeTabContent(
         if (state.incomingPairingRequests.isNotEmpty()) {
             state.incomingPairingRequests.forEach { req ->
                 SaathiSurfaceCard(
-                    containerColor = LightBlue.copy(alpha = 0.72f),
-                    borderColor = LightBlueAccent.copy(alpha = 0.45f),
-                    elevation = 3.dp,
+                    backgroundBrush = glassBackgroundBrush(hasWallpaper, LightBlue),
+                    borderBrush = glassBorderBrush(hasWallpaper, LightBlueAccent),
+                    elevation = 0.dp,
                     contentPadding = PaddingValues(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -612,15 +781,18 @@ private fun SeniorHomeTabContent(
             }
         }
 
-        // Giant Red SOS Card
+        // Giant Red SOS Card (translucent warm emergency red)
         SosHeroBannerButton(
             isSosActive = state.isSosActive,
-            onClick = onSosClick
+            onClick = onSosClick,
+            containerAlpha = if (hasWallpaper) 0.88f else 0.94f,
+            borderStroke = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.36f))
         )
 
         // Prominent "Today's Tasks" Card assigned by Family
         TodaysTasksCard(
             state = state,
+            hasWallpaper = hasWallpaper,
             onMarkDone = { taskId -> onUpdateMissionStatus(taskId, FamilyTaskStatus.COMPLETED) },
             onSkipTask = { taskId -> onUpdateMissionStatus(taskId, FamilyTaskStatus.SKIPPED) }
         )
@@ -636,6 +808,7 @@ private fun SeniorHomeTabContent(
                 CenteredActionSquareCard(
                     title = stringResource(R.string.home_call_family),
                     icon = Icons.Rounded.Call,
+                    hasWallpaper = hasWallpaper,
                     onClick = onCallFamilyClick,
                     modifier = Modifier
                         .weight(1f)
@@ -646,6 +819,7 @@ private fun SeniorHomeTabContent(
                 CenteredActionSquareCard(
                     title = stringResource(R.string.home_my_contacts),
                     icon = Icons.Rounded.Groups,
+                    hasWallpaper = hasWallpaper,
                     onClick = onOpenCloseContacts,
                     modifier = Modifier
                         .weight(1f)
@@ -666,6 +840,7 @@ private fun SeniorHomeTabContent(
                     CenteredActionSquareCard(
                         title = stringResource(R.string.home_my_apps),
                         icon = Icons.Rounded.GridView,
+                        hasWallpaper = hasWallpaper,
                         onClick = onMyAppsClick,
                         modifier = Modifier
                             .weight(1f)
@@ -676,6 +851,7 @@ private fun SeniorHomeTabContent(
                     CenteredActionSquareCard(
                         title = stringResource(R.string.home_talk_to_saathi),
                         icon = Icons.Rounded.Mic,
+                        hasWallpaper = hasWallpaper,
                         onClick = onVoiceAssistantClick,
                         modifier = Modifier
                             .weight(1f)
@@ -696,8 +872,15 @@ private fun SeniorHomeTabContent(
                 if (showCheckIn) {
                     SaathiSurfaceCard(
                         onClick = onDailyCheckIn,
-                        containerColor = if (state.hasCheckedInToday) SafeGreenBg else CardWhite,
-                        borderColor = if (state.hasCheckedInToday) SafeGreenAccent.copy(alpha = 0.35f) else BorderSoft,
+                        backgroundBrush = glassBackgroundBrush(
+                            hasWallpaper,
+                            if (state.hasCheckedInToday) SafeGreenBg else CardWhite
+                        ),
+                        borderBrush = glassBorderBrush(
+                            hasWallpaper,
+                            if (state.hasCheckedInToday) SafeGreenAccent else null
+                        ),
+                        elevation = 0.dp,
                         contentPadding = PaddingValues(16.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -739,7 +922,9 @@ private fun SeniorHomeTabContent(
                 if (showGuard) {
                     SaathiSurfaceCard(
                         onClick = onOpenDigitalGuard,
-                        containerColor = CardWhite,
+                        backgroundBrush = glassBackgroundBrush(hasWallpaper, CardWhite),
+                        borderBrush = glassBorderBrush(hasWallpaper),
+                        elevation = 0.dp,
                         contentPadding = PaddingValues(16.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -780,9 +965,9 @@ private fun SeniorHomeTabContent(
         if (!cfg.simplifiedMode) {
             SaathiSurfaceCard(
                 onClick = onOpenWellbeing,
-                containerColor = SoftMint,
-                borderColor = DeepTeal.copy(alpha = 0.28f),
-                elevation = 2.dp,
+                backgroundBrush = glassBackgroundBrush(hasWallpaper, SoftMint),
+                borderBrush = glassBorderBrush(hasWallpaper, DeepTeal),
+                elevation = 0.dp,
                 contentPadding = PaddingValues(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -826,13 +1011,15 @@ private fun SeniorHomeTabContent(
         // Request Assistance from Family button
         SaathiSurfaceCard(
             onClick = onRequestAssistance,
-            containerColor = if (state.lastAssistanceRequestedTime != null) SoftMint else LightBlue,
-            borderColor = if (state.lastAssistanceRequestedTime != null) {
-                DeepTeal.copy(alpha = 0.35f)
-            } else {
-                LightBlueAccent.copy(alpha = 0.35f)
-            },
-            elevation = 2.dp,
+            backgroundBrush = glassBackgroundBrush(
+                hasWallpaper,
+                if (state.lastAssistanceRequestedTime != null) SoftMint else LightBlue
+            ),
+            borderBrush = glassBorderBrush(
+                hasWallpaper,
+                if (state.lastAssistanceRequestedTime != null) DeepTeal else LightBlueAccent
+            ),
+            elevation = 0.dp,
             contentPadding = PaddingValues(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -874,9 +1061,9 @@ private fun SeniorHomeTabContent(
         if (!state.hasSmsPermission || !state.hasPhoneStatePermission || !state.hasLocationPermission) {
             SaathiSurfaceCard(
                 onClick = onRequestSosPermissions,
-                containerColor = WarmAmberBg.copy(alpha = 0.8f),
-                borderColor = WarmAmberAccent.copy(alpha = 0.4f),
-                elevation = 1.dp,
+                backgroundBrush = glassBackgroundBrush(hasWallpaper, WarmAmberBg),
+                borderBrush = glassBorderBrush(hasWallpaper, WarmAmberAccent),
+                elevation = 0.dp,
                 contentPadding = PaddingValues(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -918,9 +1105,9 @@ private fun SeniorHomeTabContent(
         if (!state.isDefaultLauncher) {
             SaathiSurfaceCard(
                 onClick = onSetDefaultLauncher,
-                containerColor = DeepTealContainer.copy(alpha = 0.65f),
-                borderColor = DeepTeal.copy(alpha = 0.3f),
-                elevation = 1.dp,
+                backgroundBrush = glassBackgroundBrush(hasWallpaper, DeepTealContainer),
+                borderBrush = glassBorderBrush(hasWallpaper, DeepTeal),
+                elevation = 0.dp,
                 contentPadding = PaddingValues(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -961,8 +1148,8 @@ private fun SeniorHomeTabContent(
 
         AnimatedVisibility(visible = state.hasCheckedInToday) {
             SaathiSurfaceCard(
-                containerColor = SafeGreenBg,
-                borderColor = SafeGreenAccent.copy(alpha = 0.3f),
+                backgroundBrush = glassBackgroundBrush(hasWallpaper, SafeGreenBg),
+                borderBrush = glassBorderBrush(hasWallpaper, SafeGreenAccent),
                 elevation = 0.dp,
                 contentPadding = PaddingValues(14.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -992,13 +1179,15 @@ private fun SeniorHomeTabContent(
 private fun CenteredActionSquareCard(
     title: String,
     icon: ImageVector,
+    hasWallpaper: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     SaathiSurfaceCard(
         onClick = onClick,
-        containerColor = CardWhite,
-        elevation = 3.dp,
+        backgroundBrush = glassBackgroundBrush(hasWallpaper, CardWhite),
+        borderBrush = glassBorderBrush(hasWallpaper),
+        elevation = 0.dp,
         cornerRadius = 24.dp,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 18.dp),
         modifier = modifier.heightIn(min = 148.dp)
@@ -1168,6 +1357,8 @@ private fun SeniorSettingsTabContent(
     onOpenSystemSettings: () -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onSelectTextSize: (ElderlyTextSize) -> Unit,
+    onChangeWallpaperClick: () -> Unit = {},
+    onResetWallpaper: () -> Unit = {},
     onToggleAutoCheckLinks: () -> Unit,
     onToggleDailyReminder: () -> Unit,
     onToggleLocationSharing: () -> Unit,
@@ -1250,6 +1441,13 @@ private fun SeniorSettingsTabContent(
                 }
             }
         }
+
+        // Custom Home Screen Wallpaper card (Grandpa can change or reset anytime independently)
+        HomeWallpaperSettingsCard(
+            wallpaperUri = state.homeWallpaperUri,
+            onChangeWallpaper = onChangeWallpaperClick,
+            onResetWallpaper = onResetWallpaper
+        )
 
         // Senior's own Interests & Preferences view/edit entry point
         SaathiSurfaceCard(
@@ -1779,61 +1977,86 @@ private fun SeniorToggleCard(
 @Composable
 private fun SeniorBottomNavBar(
     selectedTab: SeniorTab,
+    hasWallpaper: Boolean = false,
     onSelectTab: (SeniorTab) -> Unit
 ) {
-    Surface(
-        color = CardWhite,
-        shadowElevation = 8.dp,
+    val dockShape = CircleShape
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 10.dp)
     ) {
-        Row(
+        Surface(
+            color = CardWhite.copy(alpha = if (hasWallpaper) 0.78f else 0.90f),
+            shape = dockShape,
+            shadowElevation = 0.dp,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (hasWallpaper) Color.White.copy(alpha = 0.70f) else BorderSoft.copy(alpha = 0.85f)
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .shadow(
+                    elevation = 12.dp,
+                    shape = dockShape,
+                    clip = false,
+                    ambientColor = Color(0xFF0B4934).copy(alpha = 0.16f),
+                    spotColor = Color(0xFF0B4934).copy(alpha = 0.20f)
+                )
         ) {
-            val items = listOf(
-                Triple(SeniorTab.HOME, stringResource(R.string.nav_home), Icons.Rounded.Home),
-                Triple(SeniorTab.CONTACTS, stringResource(R.string.nav_contacts), Icons.Rounded.Contacts),
-                Triple(SeniorTab.SETTINGS, stringResource(R.string.nav_settings), Icons.Rounded.Settings)
-            )
-            items.forEach { (tab, label, icon) ->
-                val selected = selectedTab == tab
-                Surface(
-                    onClick = { onSelectTab(tab) },
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (selected) DeepTeal else Color.Transparent,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val items = listOf(
+                    Triple(SeniorTab.HOME, stringResource(R.string.nav_home), Icons.Rounded.Home),
+                    Triple(SeniorTab.CONTACTS, stringResource(R.string.nav_contacts), Icons.Rounded.Contacts),
+                    Triple(SeniorTab.SETTINGS, stringResource(R.string.nav_settings), Icons.Rounded.Settings)
+                )
+                items.forEach { (tab, label, icon) ->
+                    val selected = selectedTab == tab
+                    val inactiveColor = TextPrimary.copy(alpha = 0.78f)
+                    Surface(
+                        onClick = { onSelectTab(tab) },
+                        shape = dockShape,
+                        color = if (selected) DeepTeal else Color.Transparent,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .weight(1f)
+                            .heightIn(min = 54.dp)
                     ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            tint = if (selected) Color.White else TextSecondary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = label,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                                color = if (selected) Color.White else TextSecondary,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = if (selected) Color.White else inactiveColor,
+                                modifier = Modifier.size(23.dp)
                             )
-                        )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp,
+                                    color = if (selected) Color.White else inactiveColor,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -1938,8 +2161,11 @@ private fun VoiceAssistantSheetContent(
 }
 
 @Composable
-private fun DailyQuoteCard(
-    userKey: String
+private fun DailyQuoteSection(
+    userKey: String,
+    headingColor: Color,
+    quoteColor: Color,
+    textShadow: Shadow?
 ) {
     var currentDate by remember { mutableStateOf(LocalDate.now()) }
 
@@ -1965,47 +2191,38 @@ private fun DailyQuoteCard(
         "Let today surprise you with something beautiful."
     }
 
-    SaathiSurfaceCard(
-        containerColor = WarmSand,
-        borderColor = DeepTeal.copy(alpha = 0.16f),
-        elevation = 1.dp,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .height(16.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(DeepTeal)
-                )
-                Text(
-                    text = stringResource(R.string.home_thought_for_today),
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        color = DeepTeal,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-            }
-            Text(
-                text = "“$dailyQuote”",
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Medium
-                )
+        Text(
+            text = stringResource(R.string.home_thought_for_today),
+            textAlign = TextAlign.Start,
+            style = MaterialTheme.typography.titleSmall.copy(
+                color = headingColor,
+                fontWeight = FontWeight.Bold,
+                shadow = textShadow
             )
-        }
+        )
+        Text(
+            text = "“$dailyQuote”",
+            textAlign = TextAlign.Start,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 18.sp,
+                lineHeight = 26.sp,
+                color = quoteColor,
+                fontWeight = FontWeight.Medium,
+                shadow = textShadow
+            )
+        )
     }
 }
 
 @Composable
 private fun TodaysTasksCard(
     state: SaathiUiState,
+    hasWallpaper: Boolean = false,
     onMarkDone: (String) -> Unit,
     onSkipTask: (String) -> Unit
 ) {
@@ -2025,9 +2242,9 @@ private fun TodaysTasksCard(
     val pendingCount = pendingOverdue.size + pendingToday.size + pendingUpcoming.size
 
     SaathiSurfaceCard(
-        containerColor = CardWhite,
-        borderColor = DeepTeal.copy(alpha = 0.28f),
-        elevation = 3.dp,
+        backgroundBrush = glassBackgroundBrush(hasWallpaper, CardWhite),
+        borderBrush = glassBorderBrush(hasWallpaper, DeepTeal),
+        elevation = 0.dp,
         cornerRadius = 22.dp,
         contentPadding = PaddingValues(18.dp),
         modifier = Modifier.fillMaxWidth()
@@ -2121,10 +2338,10 @@ private fun SeniorMissionTaskRow(
     val isUpcoming = task.isUpcomingAfter(todayIso)
 
     val rowBg = when {
-        task.status == FamilyTaskStatus.COMPLETED -> SafeGreenBg.copy(alpha = 0.65f)
-        task.status == FamilyTaskStatus.SKIPPED -> CreamBackground
-        isOverdue -> WarmAmberBg.copy(alpha = 0.75f)
-        else -> WarmSand
+        task.status == FamilyTaskStatus.COMPLETED -> SafeGreenBg.copy(alpha = 0.68f)
+        task.status == FamilyTaskStatus.SKIPPED -> CreamBackground.copy(alpha = 0.68f)
+        isOverdue -> WarmAmberBg.copy(alpha = 0.72f)
+        else -> WarmSand.copy(alpha = 0.72f)
     }
 
     Column(
@@ -2132,6 +2349,7 @@ private fun SeniorMissionTaskRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(rowBg)
+            .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -2230,6 +2448,343 @@ private fun SeniorMissionTaskRow(
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeWallpaperSettingsCard(
+    wallpaperUri: String?,
+    onChangeWallpaper: () -> Unit,
+    onResetWallpaper: () -> Unit
+) {
+    val context = LocalContext.current
+    val thumbResult by produceState<WallpaperBitmapResult?>(
+        initialValue = null,
+        key1 = wallpaperUri
+    ) {
+        value = if (wallpaperUri.isNullOrBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                WallpaperStorage.decodeWallpaperWithLuminance(context, wallpaperUri, maxDimensionPx = 320)
+            }
+        }
+    }
+
+    SaathiSurfaceCard(
+        contentPadding = PaddingValues(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 56.dp, height = 78.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(WarmSand)
+                        .border(1.dp, BorderSoft, RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val thumb = thumbResult
+                    if (thumb != null) {
+                        Image(
+                            bitmap = thumb.imageBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Wallpaper,
+                            contentDescription = null,
+                            tint = DeepTeal,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_wallpaper_title),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Text(
+                        text = stringResource(
+                            if (wallpaperUri.isNullOrBlank()) {
+                                R.string.settings_wallpaper_desc_default
+                            } else {
+                                R.string.settings_wallpaper_desc_custom
+                            }
+                        ),
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onChangeWallpaper,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Wallpaper,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.settings_change_wallpaper),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (!wallpaperUri.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = onResetWallpaper,
+                        shape = CircleShape,
+                        border = BorderStroke(1.2.dp, BorderSoft),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_reset_wallpaper),
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallpaperPreviewDialog(
+    previewUri: Uri,
+    onApply: () -> Unit,
+    onChooseAnother: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val previewResult by produceState<WallpaperBitmapResult?>(
+        initialValue = null,
+        key1 = previewUri
+    ) {
+        value = withContext(Dispatchers.IO) {
+            WallpaperStorage.decodeWallpaperWithLuminance(
+                context = context,
+                uriString = previewUri.toString(),
+                maxDimensionPx = 1280
+            )
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = CreamBackground,
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.wallpaper_preview_title),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Text(
+                    text = stringResource(R.string.wallpaper_preview_hint),
+                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                )
+
+                val decoded = previewResult
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(310.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(WarmSand)
+                        .border(1.5.dp, BorderSoft, RoundedCornerShape(22.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (decoded != null) {
+                        Image(
+                            bitmap = decoded.imageBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        val scrim = if (decoded.isTopDark) {
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.10f))
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                listOf(CreamBackground.copy(alpha = 0.55f), Color.Transparent)
+                            )
+                        }
+                        Box(modifier = Modifier.fillMaxSize().background(scrim))
+
+                        val headerColor = if (decoded.isTopDark) Color(0xFFFFFCF7) else TextPrimary
+                        val quoteSubColor = if (decoded.isTopDark) Color(0xFFDCECE4) else DeepTeal
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            // Preview left-aligned greeting + boxless quote
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WbSunny,
+                                        contentDescription = null,
+                                        tint = SunGold,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.home_good_morning),
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            color = headerColor,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.home_thought_for_today),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = quoteSubColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                                Text(
+                                    text = "“Let today surprise you with something beautiful.”",
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = headerColor.copy(alpha = 0.94f),
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                )
+                            }
+
+                            // Miniature translucent glass cards preview
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(EmergencyRed.copy(alpha = 0.88f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.home_sos),
+                                        color = Color.White,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(glassBackgroundBrush(hasWallpaper = true, tint = CardWhite))
+                                        .border(1.dp, glassBorderBrush(hasWallpaper = true), RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.home_todays_tasks_title),
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            color = TextPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        androidx.compose.material3.CircularProgressIndicator(color = DeepTeal)
+                    }
+                }
+
+                Button(
+                    onClick = onApply,
+                    enabled = decoded != null,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.wallpaper_apply_button),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onChooseAnother,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 46.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.wallpaper_choose_another),
+                            color = DeepTeal,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 46.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.common_cancel),
+                            color = TextSecondary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }

@@ -245,6 +245,23 @@ fun SaathiNavGraph(
                             navController.navigate(SaathiRoutes.interestsRoute(onboarding = false, role = UserRole.SENIOR))
                         },
                         onUpdateMissionStatus = saathiViewModel::updateFamilyMissionStatus,
+                        onApplyWallpaper = { uri ->
+                            saathiViewModel.setHomeWallpaper(uri) { ok ->
+                                saathiViewModel.showStatusBanner(
+                                    localizedCtx.getString(
+                                        if (ok) R.string.wallpaper_applied_snackbar
+                                        else R.string.wallpaper_error_load
+                                    )
+                                )
+                            }
+                        },
+                        onResetWallpaper = {
+                            saathiViewModel.clearHomeWallpaper {
+                                saathiViewModel.showStatusBanner(
+                                    localizedCtx.getString(R.string.wallpaper_reset_snackbar)
+                                )
+                            }
+                        },
                         onDailyCheckIn = {
                             saathiViewModel.completeDailyCheckIn(
                                 localizedCtx.getString(R.string.home_checkin_snackbar)

@@ -19,6 +19,7 @@ import com.saathi.app.data.ContactValidator
 import com.saathi.app.data.DataStoreCloseContactsRepository
 import com.saathi.app.data.DataStoreSaathiPreferences
 import com.saathi.app.data.SaathiPreferencesGateway
+import com.saathi.app.data.WallpaperStorage
 import com.saathi.app.data.models.BackendUserRole
 import com.saathi.app.data.models.EmergencyAlertDocument
 import com.saathi.app.data.models.FamilyMemberLink
@@ -95,7 +96,9 @@ import com.saathi.app.wellbeing.WellbeingLocalGateway
 import com.saathi.app.wellbeing.WellbeingMoodEntry
 import com.saathi.app.wellbeing.WellbeingSleepEntry
 import com.saathi.app.wellbeing.WellbeingState
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import java.time.ZoneId
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -104,6 +107,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -202,7 +206,9 @@ data class SaathiUiState(
     val isMissionsLoading: Boolean = false,
     val isAssigningMission: Boolean = false,
     val missionActionError: String? = null,
-    val missionConfirmationMessage: String? = null
+    val missionConfirmationMessage: String? = null,
+    // Elderly Home Screen Custom Wallpaper (local-only, persisted in DataStore)
+    val homeWallpaperUri: String? = null
 )
 
 class SaathiViewModel(
@@ -222,7 +228,10 @@ class SaathiViewModel(
     private val photoCopier: ((String?, String) -> String?)? = null,
     private val photoDeleter: ((String?) -> Unit)? = null,
     private val missionsGateway: FamilyMissionsGateway? = null,
-    customScope: CoroutineScope? = null
+    private val wallpaperCopier: ((String) -> String?)? = null,
+    private val wallpaperDeleter: ((String?) -> Unit)? = null,
+    customScope: CoroutineScope? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel(), SmsStatusListener {
 
     private val scope: CoroutineScope = customScope ?: viewModelScope
@@ -335,6 +344,11 @@ class SaathiViewModel(
                     if (isCloudAvailable() && savedConfig.elderlyId != "default-appa-profile") {
                         startRealtimeListeners(savedConfig.elderlyId)
                     }
+                }
+            }
+            scope.launch {
+                gateway.homeWallpaperUriFlow.collect { savedWallpaperUri ->
+                    _uiState.update { it.copy(homeWallpaperUri = savedWallpaperUri) }
                 }
             }
         }
@@ -3183,6 +3197,47 @@ class SaathiViewModel(
         }
     }
 
+    fun clearHomeWallpaper(onComplete: (() -> Unit)? = null) {
+        val previous = _uiState.value.homeWallpaperUri
+        scope.launch {
+            withContext(ioDispatcher) {
+                wallpaperDeleter?.invoke(previous)
+            }
+            prefsGateway?.saveHomeWallpaperUri(null)
+            _uiState.update { it.copy(homeWallpaperUri = null) }
+            onComplete?.invoke()
+        }
+    }
+
+    fun setHomeWallpaper(sourceUriString: String?, onComplete: (Boolean) -> Unit = {}) {
+        if (sourceUriString.isNullOrBlank()) {
+            onComplete(false)
+            return
+        }
+        val previous = _uiState.value.homeWallpaperUri
+        scope.launch {
+            val savedUri = if (wallpaperCopier != null) {
+                withContext(ioDispatcher) {
+                    wallpaperCopier.invoke(sourceUriString)
+                }
+            } else {
+                sourceUriString
+            }
+            if (savedUri.isNullOrBlank()) {
+                onComplete(false)
+                return@launch
+            }
+            prefsGateway?.saveHomeWallpaperUri(savedUri)
+            if (previous != null && previous != savedUri) {
+                withContext(ioDispatcher) {
+                    wallpaperDeleter?.invoke(previous)
+                }
+            }
+            _uiState.update { it.copy(homeWallpaperUri = savedUri) }
+            onComplete(true)
+        }
+    }
+
     private fun RemoteElderlyConfig.toLegacyRemoteSetup(): RemoteSetupSettings =
         RemoteSetupSettings(
             largeTextEnabled = textSize != ElderlyTextSize.NORMAL,
@@ -3218,7 +3273,9 @@ class SaathiViewModel(
                         appContext = appContext,
                         photoCopier = repo::copyPhotoToAppStorage,
                         photoDeleter = repo::deleteStoredPhotoIfOwned,
-                        missionsGateway = FirebaseFamilyMissionsRepository(backendClient)
+                        missionsGateway = FirebaseFamilyMissionsRepository(backendClient),
+                        wallpaperCopier = { uri -> WallpaperStorage.copyWallpaperToAppStorage(appContext, uri) },
+                        wallpaperDeleter = { uri -> WallpaperStorage.deleteStoredWallpaper(appContext, uri) }
                     ) as T
                 }
             }
