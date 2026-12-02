@@ -67,6 +67,15 @@ data class RemoteElderlyConfig(
     val dailyCheckInReminder: Boolean = true,
     val locationSharingEnabled: Boolean = true,
     val sosCountdownSeconds: Int = 5,
+    val lastLatitude: Double? = null,
+    val lastLongitude: Double? = null,
+    val lastLocationUrl: String? = null,
+    val lastLocationAddress: String? = null,
+    val lastLocationUpdatedAtMillis: Long = 0L,
+    val locationPingRequestedAtMillis: Long = 0L,
+    val lastCheckInDate: String? = null,
+    val lastCheckInTime: String? = null,
+    val lastCheckInAtMillis: Long = 0L,
     val linkedFamilyMembers: List<String> = emptyList(),
     val updatedByRole: UserRole? = null,
     val updatedAtMillis: Long = 0L
@@ -193,7 +202,9 @@ data class EmergencyAlert(
     val detail: String,
     val timestamp: String,
     val isResolved: Boolean,
-    val isCritical: Boolean
+    val isCritical: Boolean,
+    val type: String = "general",
+    val timestampMillis: Long = 0L
 )
 
 data class DailyPulseEntry(

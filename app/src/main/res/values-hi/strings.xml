@@ -271,4 +271,18 @@
     <string name="pairing_approved_status">मंज़ूर • जुड़ा हुआ</string>
     <string name="pairing_rejected_status">अस्वीकृत</string>
     <string name="pairing_manage_profiles">जुड़े हुए वरिष्ठ सदस्य</string>
+
+    <!-- Family Location Screen -->
+    <string name="location_parent_title">%1$s की लोकेशन</string>
+    <string name="location_waiting">माता-पिता के फ़ोन से लाइव GPS की प्रतीक्षा</string>
+    <string name="location_paused">सेटिंग्स में लोकेशन शेयरिंग बंद है</string>
+    <string name="location_request_live">लाइव लोकेशन मांगें</string>
+    <string name="location_refresh">लोकेशन रीफ़्रेश करें</string>
+    <string name="location_open_maps">Google Maps में खोलें</string>
+    <string name="location_updated_just_now">अभी अपडेट हुआ</string>
+    <string name="location_updated_time">अपडेट समय: %1$s</string>
+    <string name="location_from_sos">SOS अलर्ट से</string>
+    <string name="home_help_sent_time">सहायता अनुरोध भेजा गया (%1$s)</string>
+    <string name="family_checkin_history">दैनिक चेक-इन इतिहास</string>
+    <string name="family_alert_tap_resolve">सुलझा हुआ चिह्नित करने के लिए टैप करें</string>
 </resources>

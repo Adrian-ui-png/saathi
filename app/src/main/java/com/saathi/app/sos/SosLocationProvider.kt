@@ -4,6 +4,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Address
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
@@ -14,7 +16,9 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.tasks.Task
 import com.saathi.app.model.SosLocationState
 import com.saathi.app.model.SosLocationStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -80,12 +84,21 @@ class SosLocationProvider(private val context: Context) {
             val lat = resolvedLocation.latitude
             val lng = resolvedLocation.longitude
             val mapsUrl = String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", lat, lng)
+            val placeLabel = withTimeoutOrNull(2_500L) {
+                resolvePlaceLabel(lat, lng)
+            }
+            val formattedCoords = String.format(Locale.US, "%.5f, %.5f", lat, lng)
+            val statusMessage = if (!placeLabel.isNullOrBlank()) {
+                "$placeLabel ($formattedCoords)"
+            } else {
+                "GPS fixed ($formattedCoords)"
+            }
             SosLocationState(
                 status = SosLocationStatus.ATTACHED,
                 latitude = lat,
                 longitude = lng,
                 mapsUrl = mapsUrl,
-                statusMessage = String.format(Locale.US, "GPS fixed (%.5f, %.5f)", lat, lng)
+                statusMessage = statusMessage
             )
         } else {
             SosLocationState(
@@ -93,6 +106,33 @@ class SosLocationProvider(private val context: Context) {
                 statusMessage = "Unable to lock GPS signal right now. SOS sent without location."
             )
         }
+    }
+
+    suspend fun resolvePlaceLabel(latitude: Double, longitude: Double): String? {
+        if (!Geocoder.isPresent()) return null
+        return runCatching {
+            val geocoder = Geocoder(context, Locale.getDefault())
+            val addresses: List<Address> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                suspendCancellableCoroutine { cont ->
+                    geocoder.getFromLocation(latitude, longitude, 1) { list ->
+                        if (cont.isActive) cont.resume(list)
+                    }
+                }
+            } else {
+                withContext(Dispatchers.IO) {
+                    @Suppress("DEPRECATION")
+                    geocoder.getFromLocation(latitude, longitude, 1).orEmpty()
+                }
+            }
+            val addr = addresses.firstOrNull() ?: return@runCatching null
+            listOfNotNull(
+                addr.subLocality?.takeIf { it.isNotBlank() },
+                addr.locality?.takeIf { it.isNotBlank() },
+                addr.adminArea?.takeIf { it.isNotBlank() }
+            ).distinct().take(2).joinToString(", ").ifBlank {
+                addr.getAddressLine(0)
+            }
+        }.getOrNull()
     }
 
     private suspend fun Task<Location>.awaitLocation(

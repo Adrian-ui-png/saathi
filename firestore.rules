@@ -55,7 +55,16 @@ service cloud.firestore {
         (!('scamLinkWarnings' in data) || data.scamLinkWarnings is bool) &&
         (!('dailyCheckInReminder' in data) || data.dailyCheckInReminder is bool) &&
         (!('locationSharingEnabled' in data) || data.locationSharingEnabled is bool) &&
-        (!('sosCountdownSeconds' in data) || (data.sosCountdownSeconds is int && data.sosCountdownSeconds >= 0 && data.sosCountdownSeconds <= 30));
+        (!('sosCountdownSeconds' in data) || (data.sosCountdownSeconds is int && data.sosCountdownSeconds >= 0 && data.sosCountdownSeconds <= 30)) &&
+        (!('lastLatitude' in data) || data.lastLatitude == null || data.lastLatitude is number) &&
+        (!('lastLongitude' in data) || data.lastLongitude == null || data.lastLongitude is number) &&
+        (!('lastLocationUrl' in data) || data.lastLocationUrl == null || data.lastLocationUrl is string) &&
+        (!('lastLocationAddress' in data) || data.lastLocationAddress == null || data.lastLocationAddress is string) &&
+        (!('lastLocationUpdatedAtMillis' in data) || data.lastLocationUpdatedAtMillis is int) &&
+        (!('locationPingRequestedAtMillis' in data) || data.locationPingRequestedAtMillis is int) &&
+        (!('lastCheckInDate' in data) || data.lastCheckInDate == null || data.lastCheckInDate is string) &&
+        (!('lastCheckInTime' in data) || data.lastCheckInTime == null || data.lastCheckInTime is string) &&
+        (!('lastCheckInAtMillis' in data) || data.lastCheckInAtMillis is int);
     }
 
     function canFamilyUpdateChangedKeys(elderlyUid, changed) {
@@ -65,6 +74,7 @@ service cloud.firestore {
         (!('textSize' in nonMeta) && !('simplifiedMode' in nonMeta) && !('voiceAssistantEnabled' in nonMeta) ||
           hasFamilyPermission(elderlyUid, 'canManageAccessibility')) &&
         (!('homeShortcuts' in nonMeta) || hasFamilyPermission(elderlyUid, 'canManageShortcuts')) &&
+        (!('locationPingRequestedAtMillis' in nonMeta) || hasFamilyPermission(elderlyUid, 'canViewLocation')) &&
         (!('scamLinkWarnings' in nonMeta) && !('dailyCheckInReminder' in nonMeta) &&
           !('locationSharingEnabled' in nonMeta) && !('sosCountdownSeconds' in nonMeta) ||
           hasFamilyPermission(elderlyUid, 'canManageEmergencySettings')) &&
@@ -72,6 +82,7 @@ service cloud.firestore {
           'preferredLanguage', 'textSize', 'simplifiedMode', 'voiceAssistantEnabled',
           'homeShortcuts', 'scamLinkWarnings', 'dailyCheckInReminder',
           'locationSharingEnabled', 'sosCountdownSeconds',
+          'locationPingRequestedAtMillis',
           'updatedByRole', 'updatedAtMillis', 'updatedAt'
         ]);
     }

@@ -89,6 +89,15 @@ internal fun DocumentSnapshot.toRemoteElderlyConfig(elderlyId: String): RemoteEl
         dailyCheckInReminder = getBoolean("dailyCheckInReminder") ?: true,
         locationSharingEnabled = getBoolean("locationSharingEnabled") ?: true,
         sosCountdownSeconds = (getLong("sosCountdownSeconds") ?: 5L).toInt(),
+        lastLatitude = getDouble("lastLatitude"),
+        lastLongitude = getDouble("lastLongitude"),
+        lastLocationUrl = getString("lastLocationUrl"),
+        lastLocationAddress = getString("lastLocationAddress"),
+        lastLocationUpdatedAtMillis = getLong("lastLocationUpdatedAtMillis") ?: 0L,
+        locationPingRequestedAtMillis = getLong("locationPingRequestedAtMillis") ?: 0L,
+        lastCheckInDate = getString("lastCheckInDate"),
+        lastCheckInTime = getString("lastCheckInTime"),
+        lastCheckInAtMillis = getLong("lastCheckInAtMillis") ?: 0L,
         linkedFamilyMembers = linkedMembers,
         updatedByRole = getString("updatedByRole")?.let { raw ->
             runCatching { UserRole.valueOf(raw) }.getOrNull()

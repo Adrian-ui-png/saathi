@@ -745,9 +745,13 @@ private fun SeniorHomeTabContent(
         // Request Assistance from Family button
         SaathiSurfaceCard(
             onClick = onRequestAssistance,
-            containerColor = LightBlue.copy(alpha = 0.65f),
-            borderColor = LightBlueAccent.copy(alpha = 0.3f),
-            elevation = 1.dp,
+            containerColor = if (state.lastAssistanceRequestedTime != null) SoftMint else LightBlue,
+            borderColor = if (state.lastAssistanceRequestedTime != null) {
+                DeepTeal.copy(alpha = 0.35f)
+            } else {
+                LightBlueAccent.copy(alpha = 0.35f)
+            },
+            elevation = 2.dp,
             contentPadding = PaddingValues(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -759,17 +763,29 @@ private fun SeniorHomeTabContent(
                 Icon(
                     imageVector = Icons.Rounded.SupportAgent,
                     contentDescription = null,
-                    tint = LightBlueAccent,
-                    modifier = Modifier.size(24.dp)
+                    tint = if (state.lastAssistanceRequestedTime != null) DeepTeal else LightBlueAccent,
+                    modifier = Modifier.size(26.dp)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.home_request_assistance),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = LightBlueAccent,
-                        fontWeight = FontWeight.Bold
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = stringResource(R.string.home_request_assistance),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = if (state.lastAssistanceRequestedTime != null) DeepTeal else LightBlueAccent,
+                            fontWeight = FontWeight.Bold
+                        )
                     )
-                )
+                    val sentAt = state.lastAssistanceRequestedTime
+                    if (sentAt != null) {
+                        Text(
+                            text = stringResource(R.string.home_help_sent_time, sentAt),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = DeepTeal,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                    }
+                }
             }
         }
 

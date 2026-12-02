@@ -70,9 +70,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 sealed interface ContactSaveResult {
@@ -106,6 +110,7 @@ data class SaathiUiState(
     val linkedFamilyMembers: List<FamilyMemberLink> = emptyList(),
     val linkedElderlyProfiles: List<RemoteElderlyConfig> = emptyList(),
     val remoteEmergencyAlerts: List<EmergencyAlertDocument> = emptyList(),
+    val isLocationRefreshing: Boolean = false,
     val isCloudSyncActive: Boolean = false,
     val remoteConfig: RemoteElderlyConfig = RemoteElderlyConfig(),
     val showFamilyUpdatedBanner: Boolean = false,
@@ -115,6 +120,7 @@ data class SaathiUiState(
     val contactsLoaded: Boolean = false,
     val hasCheckedInToday: Boolean = false,
     val lastCheckInTime: String? = null,
+    val lastAssistanceRequestedTime: String? = null,
     val digitalGuardInput: String = "",
     val digitalGuardResult: LinkSafetyResult? = null,
     // Working SOS Emergency state
@@ -177,9 +183,16 @@ class SaathiViewModel(
     private var linkedFamilyMembersJob: Job? = null
     private var linkedElderlyJob: Job? = null
     private var remoteEmergencyAlertsJob: Job? = null
+    private var remoteProfileAlertsJob: Job? = null
     private var listeningElderlyId: String? = null
     private var activeEmergencyAlertId: String? = null
     private var lastAppliedRemoteUpdateMillis: Long = 0L
+    private var lastHandledLocationPingMillis: Long = 0L
+    private var lastPublishedLocationAtMillis: Long = 0L
+    private var lastNotifiedCheckInMillis: Long = 0L
+    private var seniorLocationPublishJob: Job? = null
+    private var remoteSosAlertsList: List<EmergencyAlert> = emptyList()
+    private var remoteProfileAlertsList: List<EmergencyAlert> = emptyList()
 
     init {
         scope.launch {
@@ -197,11 +210,20 @@ class SaathiViewModel(
             scope.launch {
                 gateway.configFlow.collect { savedConfig ->
                     lastAppliedRemoteUpdateMillis = savedConfig.updatedAtMillis
+                    val checkedInToday = savedConfig.lastCheckInDate == todayIsoDate() &&
+                        !savedConfig.lastCheckInTime.isNullOrBlank()
                     _uiState.update { state ->
                         state.copy(
                             remoteConfig = savedConfig,
                             seniorName = savedConfig.elderlyName,
                             remoteSettings = savedConfig.toLegacyRemoteSetup(),
+                            hasCheckedInToday = checkedInToday || state.hasCheckedInToday,
+                            lastCheckInTime = if (checkedInToday) savedConfig.lastCheckInTime else state.lastCheckInTime,
+                            dailyPulseHistory = rebuildDailyPulseFrom(
+                                config = savedConfig,
+                                profileAlerts = remoteProfileAlertsList,
+                                fallbackHistory = state.dailyPulseHistory
+                            ),
                             elderlyProfile = state.elderlyProfile.copy(
                                 fullName = savedConfig.elderlyName,
                                 honorificName = savedConfig.honorificName
@@ -246,7 +268,70 @@ class SaathiViewModel(
         linkedFamilyMembersJob?.cancel()
         linkedElderlyJob?.cancel()
         remoteEmergencyAlertsJob?.cancel()
+        remoteProfileAlertsJob?.cancel()
+        remoteSosAlertsList = emptyList()
+        remoteProfileAlertsList = emptyList()
         listeningElderlyId = null
+    }
+
+    private fun todayIsoDate(): String = LocalDate.now().toString()
+
+    private fun rebuildDailyPulseFrom(
+        config: RemoteElderlyConfig,
+        profileAlerts: List<EmergencyAlert>,
+        fallbackHistory: List<DailyPulseEntry>
+    ): List<DailyPulseEntry> {
+        val checkedInToday = config.lastCheckInDate == todayIsoDate() &&
+            !config.lastCheckInTime.isNullOrBlank()
+        val todayEntry = if (checkedInToday) {
+            DailyPulseEntry(
+                dayLabel = "Today",
+                checkedIn = true,
+                timeLabel = config.lastCheckInTime ?: "Checked in",
+                note = "Feeling good today"
+            )
+        } else {
+            DailyPulseEntry(
+                dayLabel = "Today",
+                checkedIn = false,
+                timeLabel = "Pending",
+                note = "Waiting for today's check-in"
+            )
+        }
+        val todayKey = SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date())
+        val pastFromCloud = profileAlerts
+            .filter { it.type == "checkin" && it.timestampMillis > 0L }
+            .mapNotNull { alert ->
+                val day = SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date(alert.timestampMillis))
+                if (day == todayKey) return@mapNotNull null
+                val time = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(alert.timestampMillis))
+                DailyPulseEntry(
+                    dayLabel = day,
+                    checkedIn = true,
+                    timeLabel = time,
+                    note = alert.detail.ifBlank { "Checked in" }
+                )
+            }
+            .distinctBy { it.dayLabel }
+
+        val historyTail = if (pastFromCloud.isNotEmpty()) pastFromCloud else fallbackHistory.drop(1)
+        return listOf(todayEntry) + historyTail
+    }
+
+    private fun publishMergedEmergencyAlerts() {
+        val merged = (remoteSosAlertsList + remoteProfileAlertsList)
+            .distinctBy { it.id }
+            .sortedWith(
+                compareByDescending<EmergencyAlert> { !it.isResolved && it.isCritical }
+                    .thenByDescending { it.timestampMillis }
+            )
+        _uiState.update { state ->
+            if (merged.isNotEmpty()) {
+                state.copy(emergencyAlerts = merged)
+            } else {
+                state
+            }
+        }
     }
 
     fun selectRole(role: UserRole) {
@@ -284,6 +369,86 @@ class SaathiViewModel(
                 hasLocationPermission = locationGranted,
                 elderlyProfile = state.elderlyProfile.copy(batteryPercent = battery)
             )
+        }
+        val isSeniorActive = _uiState.value.selectedRole == UserRole.SENIOR ||
+            _uiState.value.currentUser?.role == BackendUserRole.ELDERLY
+        if (isSeniorActive && locationGranted && _uiState.value.remoteConfig.locationSharingEnabled) {
+            publishSeniorLocation(force = false)
+        }
+    }
+
+    fun publishSeniorLocation(force: Boolean = true) {
+        val provider = locationProvider ?: return
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastPublishedLocationAtMillis) < 45_000L) return
+        if (!_uiState.value.remoteConfig.locationSharingEnabled) return
+
+        lastPublishedLocationAtMillis = now
+        seniorLocationPublishJob?.cancel()
+        seniorLocationPublishJob = scope.launch {
+            val loc = provider.fetchCurrentLocation()
+            val lat = loc.latitude
+            val lng = loc.longitude
+            val url = loc.mapsUrl
+            if (lat != null && lng != null && url != null) {
+                val updatedAtMs = System.currentTimeMillis()
+                val formattedTime = java.text.SimpleDateFormat("dd MMM, h:mm a", java.util.Locale.getDefault())
+                    .format(java.util.Date(updatedAtMs))
+                _uiState.update { state ->
+                    state.copy(
+                        sosLocationState = loc,
+                        remoteConfig = state.remoteConfig.copy(
+                            lastLatitude = lat,
+                            lastLongitude = lng,
+                            lastLocationUrl = url,
+                            lastLocationAddress = loc.statusMessage,
+                            lastLocationUpdatedAtMillis = updatedAtMs
+                        ),
+                        elderlyProfile = state.elderlyProfile.copy(
+                            locationAddress = loc.statusMessage,
+                            locationUpdatedAt = formattedTime
+                        )
+                    )
+                }
+                val elderlyId = _uiState.value.currentUser?.uid ?: _uiState.value.remoteConfig.elderlyId
+                elderlyGateway?.publishLiveLocation(
+                    elderlyUid = elderlyId,
+                    latitude = lat,
+                    longitude = lng,
+                    locationUrl = url,
+                    address = loc.statusMessage
+                )
+            }
+        }
+    }
+
+    fun requestFamilyLocationRefresh() {
+        val state = _uiState.value
+        val elderlyId = state.remoteConfig.elderlyId
+        scope.launch {
+            _uiState.update { it.copy(isLocationRefreshing = true) }
+            if (isCloudAvailable() && elderlyId.isNotBlank() && elderlyId != "default-appa-profile") {
+                elderlyGateway?.requestLocationPing(elderlyId)
+            } else if (locationProvider != null) {
+                val loc = locationProvider.fetchCurrentLocation()
+                if (loc.latitude != null && loc.longitude != null && loc.mapsUrl != null) {
+                    val nowMs = System.currentTimeMillis()
+                    _uiState.update { cur ->
+                        cur.copy(
+                            sosLocationState = loc,
+                            remoteConfig = cur.remoteConfig.copy(
+                                lastLatitude = loc.latitude,
+                                lastLongitude = loc.longitude,
+                                lastLocationUrl = loc.mapsUrl,
+                                lastLocationAddress = loc.statusMessage,
+                                lastLocationUpdatedAtMillis = nowMs
+                            )
+                        )
+                    }
+                }
+            }
+            delay(1_200L)
+            _uiState.update { it.copy(isLocationRefreshing = false) }
         }
     }
 
@@ -761,9 +926,11 @@ class SaathiViewModel(
 
     fun startRealtimeListeners(elderlyId: String) {
         if (!isCloudAvailable() || elderlyId.isBlank()) return
+        val profileAlertsActive = elderlyGateway == null || remoteProfileAlertsJob?.isActive == true
         if (listeningElderlyId == elderlyId &&
             remoteConfigJob?.isActive == true &&
-            remoteContactsJob?.isActive == true
+            remoteContactsJob?.isActive == true &&
+            profileAlertsActive
         ) {
             return
         }
@@ -852,16 +1019,14 @@ class SaathiViewModel(
                             }.ifBlank { "Emergency alert recorded." },
                             timestamp = ts,
                             isResolved = doc.status == "resolved",
-                            isCritical = doc.status != "resolved"
+                            isCritical = doc.status != "resolved",
+                            type = "sos",
+                            timestampMillis = doc.timestampMillis
                         )
                     }
-                    _uiState.update { state ->
-                        if (mapped.isNotEmpty()) {
-                            state.copy(remoteEmergencyAlerts = docs, emergencyAlerts = mapped)
-                        } else {
-                            state.copy(remoteEmergencyAlerts = docs)
-                        }
-                    }
+                    remoteSosAlertsList = mapped
+                    _uiState.update { it.copy(remoteEmergencyAlerts = docs) }
+                    publishMergedEmergencyAlerts()
                     if (_uiState.value.selectedRole == UserRole.FAMILY) {
                         val newCritical = docs.firstOrNull {
                             it.status != "resolved" && it.alertId !in prevActiveIds
@@ -883,6 +1048,43 @@ class SaathiViewModel(
                 }
             }
         }
+
+        elderlyGateway?.let { profileGw ->
+            remoteProfileAlertsJob?.cancel()
+            remoteProfileAlertsJob = scope.launch {
+                profileGw.observeProfileAlerts(elderlyId).collect { alerts ->
+                    val prevIds = remoteProfileAlertsList.map { it.id }.toSet()
+                    remoteProfileAlertsList = alerts
+                    publishMergedEmergencyAlerts()
+                    _uiState.update { state ->
+                        state.copy(
+                            dailyPulseHistory = rebuildDailyPulseFrom(
+                                config = state.remoteConfig,
+                                profileAlerts = alerts,
+                                fallbackHistory = state.dailyPulseHistory
+                            )
+                        )
+                    }
+                    if (_uiState.value.selectedRole == UserRole.FAMILY) {
+                        val newAssist = alerts.firstOrNull {
+                            it.type == "assistance" && !it.isResolved && it.id !in prevIds &&
+                                (System.currentTimeMillis() - it.timestampMillis) < 180_000L
+                        }
+                        if (newAssist != null) {
+                            appContext?.let { ctx ->
+                                SaathiNotificationManager.showNotification(
+                                    context = ctx,
+                                    channelId = SaathiNotificationChannels.EMERGENCY_ALERTS,
+                                    title = newAssist.title,
+                                    body = newAssist.detail.ifBlank { "Parent tapped Ask Family for Help." },
+                                    highPriority = true
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun applyIncomingRemoteConfig(incoming: RemoteElderlyConfig) {
@@ -895,20 +1097,69 @@ class SaathiViewModel(
             lastAppliedRemoteUpdateMillis = incoming.updatedAtMillis
         }
 
+        val formattedLocationTime = if (incoming.lastLocationUpdatedAtMillis > 0L) {
+            java.text.SimpleDateFormat("dd MMM, h:mm a", java.util.Locale.getDefault())
+                .format(java.util.Date(incoming.lastLocationUpdatedAtMillis))
+        } else {
+            currentState.elderlyProfile.locationUpdatedAt
+        }
+
+        val hasNewerLocationFix = incoming.lastLatitude != null &&
+            incoming.lastLongitude != null &&
+            incoming.lastLocationUpdatedAtMillis > currentState.remoteConfig.lastLocationUpdatedAtMillis
+        val checkedInToday = incoming.lastCheckInDate == todayIsoDate() &&
+            !incoming.lastCheckInTime.isNullOrBlank()
+
         _uiState.update { state ->
             state.copy(
                 remoteConfig = incoming,
                 seniorName = incoming.elderlyName,
                 remoteSettings = incoming.toLegacyRemoteSetup(),
+                hasCheckedInToday = checkedInToday,
+                lastCheckInTime = if (checkedInToday) incoming.lastCheckInTime else null,
+                dailyPulseHistory = rebuildDailyPulseFrom(
+                    config = incoming,
+                    profileAlerts = remoteProfileAlertsList,
+                    fallbackHistory = state.dailyPulseHistory
+                ),
                 elderlyProfile = state.elderlyProfile.copy(
                     fullName = incoming.elderlyName,
-                    honorificName = incoming.honorificName
+                    honorificName = incoming.honorificName,
+                    city = incoming.lastLocationAddress ?: state.elderlyProfile.city,
+                    locationAddress = incoming.lastLocationAddress ?: state.elderlyProfile.locationAddress,
+                    locationUpdatedAt = formattedLocationTime
                 ),
+                isLocationRefreshing = if (hasNewerLocationFix) false else state.isLocationRefreshing,
                 showFamilyUpdatedBanner = state.showFamilyUpdatedBanner || notifyElder
             )
         }
+        if (currentState.selectedRole == UserRole.FAMILY &&
+            checkedInToday &&
+            incoming.lastCheckInAtMillis > lastNotifiedCheckInMillis &&
+            (System.currentTimeMillis() - incoming.lastCheckInAtMillis) < 180_000L
+        ) {
+            lastNotifiedCheckInMillis = incoming.lastCheckInAtMillis
+            appContext?.let { ctx ->
+                SaathiNotificationManager.showNotification(
+                    context = ctx,
+                    channelId = SaathiNotificationChannels.REMOTE_SETTINGS,
+                    title = "${incoming.honorificName} checked in",
+                    body = "Daily Check-in completed at ${incoming.lastCheckInTime}."
+                )
+            }
+        }
         scope.launch {
             prefsGateway?.saveConfig(incoming)
+        }
+
+        val isSeniorDevice = currentState.selectedRole == UserRole.SENIOR ||
+            currentState.currentUser?.role == BackendUserRole.ELDERLY
+        if (isSeniorDevice &&
+            incoming.locationPingRequestedAtMillis > lastHandledLocationPingMillis &&
+            incoming.locationSharingEnabled
+        ) {
+            lastHandledLocationPingMillis = incoming.locationPingRequestedAtMillis
+            publishSeniorLocation(force = true)
         }
     }
 
@@ -1000,28 +1251,47 @@ class SaathiViewModel(
     }
 
     fun requestFamilyAssistance(confirmationMessage: String) {
+        val nowMs = System.currentTimeMillis()
         val nowFormatted = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
         val state = _uiState.value
+        val senderName = state.remoteConfig.honorificName
+            .ifBlank { state.elderlyProfile.honorificName }
+            .ifBlank { "Appa" }
+        val targetUid = state.currentUser?.uid ?: state.remoteConfig.elderlyId
+        val detail = "Tapped 'Ask Family for Help' at $nowFormatted"
         val alert = EmergencyAlert(
-            id = "assist-${System.currentTimeMillis()}",
-            title = "${state.elderlyProfile.honorificName} requested assistance",
-            detail = "Tapped 'Ask Family for Help' on the home screen.",
+            id = "assist-$nowMs",
+            title = "$senderName requested help",
+            detail = detail,
             timestamp = "Today, $nowFormatted",
             isResolved = false,
-            isCritical = false
+            isCritical = true,
+            type = "assistance",
+            timestampMillis = nowMs
         )
+        remoteProfileAlertsList = listOf(alert) + remoteProfileAlertsList
         _uiState.update {
             it.copy(
-                emergencyAlerts = listOf(alert) + it.emergencyAlerts,
+                emergencyAlerts = listOf(alert) + it.emergencyAlerts.filterNot { existing -> existing.id == alert.id },
+                lastAssistanceRequestedTime = nowFormatted,
                 statusBannerMessage = confirmationMessage
             )
         }
         scope.launch {
-            remoteSync?.pushAssistanceRequest(
-                elderlyId = state.remoteConfig.elderlyId,
-                senderName = state.elderlyProfile.honorificName,
-                message = "Requested help from home screen at $nowFormatted"
-            )
+            if (elderlyGateway != null) {
+                elderlyGateway.publishAssistanceRequest(
+                    elderlyUid = targetUid,
+                    senderName = senderName,
+                    message = detail,
+                    timestampMillis = nowMs
+                )
+            } else {
+                remoteSync?.pushAssistanceRequest(
+                    elderlyId = targetUid,
+                    senderName = senderName,
+                    message = detail
+                )
+            }
         }
     }
 
@@ -1272,9 +1542,21 @@ class SaathiViewModel(
             )
 
             _uiState.update { state ->
+                val locTimeMs = System.currentTimeMillis()
                 state.copy(
                     sosLocationState = locationResult,
                     lastSosMessage = message,
+                    remoteConfig = if (locationResult.latitude != null && locationResult.longitude != null && locationResult.mapsUrl != null) {
+                        state.remoteConfig.copy(
+                            lastLatitude = locationResult.latitude,
+                            lastLongitude = locationResult.longitude,
+                            lastLocationUrl = locationResult.mapsUrl,
+                            lastLocationAddress = locationResult.statusMessage,
+                            lastLocationUpdatedAtMillis = locTimeMs
+                        )
+                    } else {
+                        state.remoteConfig
+                    },
                     elderlyProfile = if (locationResult.mapsUrl != null) {
                         state.elderlyProfile.copy(
                             locationAddress = locationResult.statusMessage,
@@ -1283,6 +1565,16 @@ class SaathiViewModel(
                     } else {
                         state.elderlyProfile
                     }
+                )
+            }
+
+            if (locationResult.latitude != null && locationResult.longitude != null && locationResult.mapsUrl != null) {
+                elderlyGateway?.publishLiveLocation(
+                    elderlyUid = alertOwnerUid,
+                    latitude = locationResult.latitude,
+                    longitude = locationResult.longitude,
+                    locationUrl = locationResult.mapsUrl,
+                    address = locationResult.statusMessage
                 )
             }
 
@@ -1540,33 +1832,56 @@ class SaathiViewModel(
     // --- Daily Check-in & Digital Guard ---
 
     fun completeDailyCheckIn(bannerMessage: String? = null) {
+        val nowMs = System.currentTimeMillis()
+        val dateIso = todayIsoDate()
         val nowFormatted = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
+        val cur = _uiState.value
+        val honorific = cur.remoteConfig.honorificName
+            .ifBlank { cur.elderlyProfile.honorificName }
+            .ifBlank { "Appa" }
+        val targetUid = cur.currentUser?.uid ?: cur.remoteConfig.elderlyId
+        val nextConfig = cur.remoteConfig.copy(
+            lastCheckInDate = dateIso,
+            lastCheckInTime = nowFormatted,
+            lastCheckInAtMillis = nowMs
+        )
+        val checkInAlert = EmergencyAlert(
+            id = "checkin-$nowMs",
+            title = "$honorific completed Daily Check-in",
+            detail = "$honorific tapped Daily Check-in at $nowFormatted.",
+            timestamp = "Today, $nowFormatted",
+            isResolved = true,
+            isCritical = false,
+            type = "checkin",
+            timestampMillis = nowMs
+        )
+        remoteProfileAlertsList = listOf(checkInAlert) + remoteProfileAlertsList
         _uiState.update { state ->
-            val updatedPulse = state.dailyPulseHistory.mapIndexed { index, entry ->
-                if (index == 0) {
-                    entry.copy(checkedIn = true, timeLabel = nowFormatted, note = "Feeling good today")
-                } else {
-                    entry
-                }
-            }
-            val updatedAlerts = state.emergencyAlerts.map { alert ->
-                if (alert.id == "a2") {
-                    alert.copy(
-                        title = "Morning Check-in completed",
-                        detail = "${state.elderlyProfile.honorificName} tapped 'I'm Doing Good' at $nowFormatted.",
-                        timestamp = "Today, $nowFormatted",
-                        isResolved = true
-                    )
-                } else {
-                    alert
-                }
+            val updatedPulse = rebuildDailyPulseFrom(
+                config = nextConfig,
+                profileAlerts = remoteProfileAlertsList,
+                fallbackHistory = state.dailyPulseHistory
+            )
+            val updatedAlerts = listOf(checkInAlert) + state.emergencyAlerts.filterNot {
+                it.id == "a2" || it.id == checkInAlert.id
             }
             state.copy(
+                remoteConfig = nextConfig,
                 hasCheckedInToday = true,
                 lastCheckInTime = nowFormatted,
                 dailyPulseHistory = updatedPulse,
                 emergencyAlerts = updatedAlerts,
                 statusBannerMessage = bannerMessage ?: "Check-in sent! Family knows you are doing well."
+            )
+        }
+        scope.launch {
+            prefsGateway?.saveConfig(nextConfig)
+            elderlyGateway?.publishDailyCheckIn(
+                elderlyUid = targetUid,
+                dateIso = dateIso,
+                timeLabel = nowFormatted,
+                timestampMillis = nowMs,
+                honorificName = honorific
             )
         }
     }
@@ -1606,6 +1921,12 @@ class SaathiViewModel(
     }
 
     fun resolveAlert(alertId: String) {
+        remoteSosAlertsList = remoteSosAlertsList.map { alert ->
+            if (alert.id == alertId) alert.copy(isResolved = true, isCritical = false) else alert
+        }
+        remoteProfileAlertsList = remoteProfileAlertsList.map { alert ->
+            if (alert.id == alertId) alert.copy(isResolved = true, isCritical = false) else alert
+        }
         _uiState.update { state ->
             state.copy(
                 emergencyAlerts = state.emergencyAlerts.map { alert ->
@@ -1613,9 +1934,14 @@ class SaathiViewModel(
                 }
             )
         }
-        val uid = _uiState.value.currentUser?.uid ?: _uiState.value.remoteConfig.elderlyId
+        val resolverUid = _uiState.value.currentUser?.uid ?: _uiState.value.remoteConfig.elderlyId
+        val elderlyUid = _uiState.value.remoteConfig.elderlyId
         scope.launch {
-            emergencyGateway?.resolveEmergencyAlert(alertId, uid)
+            if (alertId.startsWith("assist-") || remoteProfileAlertsList.any { it.id == alertId }) {
+                elderlyGateway?.resolveProfileAlert(elderlyUid, alertId)
+            } else {
+                emergencyGateway?.resolveEmergencyAlert(alertId, resolverUid)
+            }
         }
     }
 

@@ -46,6 +46,9 @@ class DataStoreSaathiPreferences(
         val LOCATION_SHARING = booleanPreferencesKey("location_sharing")
         val SOS_COUNTDOWN_SECS = intPreferencesKey("sos_countdown_secs")
         val LINKED_FAMILY_MEMBERS = stringSetPreferencesKey("linked_family_members")
+        val LAST_CHECKIN_DATE = stringPreferencesKey("last_checkin_date")
+        val LAST_CHECKIN_TIME = stringPreferencesKey("last_checkin_time")
+        val LAST_CHECKIN_AT_MILLIS = longPreferencesKey("last_checkin_at_millis")
         val UPDATED_BY_ROLE = stringPreferencesKey("updated_by_role")
         val UPDATED_AT_MILLIS = longPreferencesKey("updated_at_millis")
     }
@@ -75,6 +78,9 @@ class DataStoreSaathiPreferences(
                 dailyCheckInReminder = prefs[Keys.DAILY_REMINDER] ?: true,
                 locationSharingEnabled = prefs[Keys.LOCATION_SHARING] ?: true,
                 sosCountdownSeconds = prefs[Keys.SOS_COUNTDOWN_SECS] ?: 5,
+                lastCheckInDate = prefs[Keys.LAST_CHECKIN_DATE],
+                lastCheckInTime = prefs[Keys.LAST_CHECKIN_TIME],
+                lastCheckInAtMillis = prefs[Keys.LAST_CHECKIN_AT_MILLIS] ?: 0L,
                 linkedFamilyMembers = prefs[Keys.LINKED_FAMILY_MEMBERS]?.toList().orEmpty(),
                 updatedByRole = prefs[Keys.UPDATED_BY_ROLE]?.let { raw ->
                     runCatching { UserRole.valueOf(raw) }.getOrNull()
@@ -99,6 +105,17 @@ class DataStoreSaathiPreferences(
             prefs[Keys.LOCATION_SHARING] = config.locationSharingEnabled
             prefs[Keys.SOS_COUNTDOWN_SECS] = config.sosCountdownSeconds
             prefs[Keys.LINKED_FAMILY_MEMBERS] = config.linkedFamilyMembers.toSet()
+            if (config.lastCheckInDate != null) {
+                prefs[Keys.LAST_CHECKIN_DATE] = config.lastCheckInDate
+            } else {
+                prefs.remove(Keys.LAST_CHECKIN_DATE)
+            }
+            if (config.lastCheckInTime != null) {
+                prefs[Keys.LAST_CHECKIN_TIME] = config.lastCheckInTime
+            } else {
+                prefs.remove(Keys.LAST_CHECKIN_TIME)
+            }
+            prefs[Keys.LAST_CHECKIN_AT_MILLIS] = config.lastCheckInAtMillis
             if (config.updatedByRole != null) {
                 prefs[Keys.UPDATED_BY_ROLE] = config.updatedByRole.name
             } else {

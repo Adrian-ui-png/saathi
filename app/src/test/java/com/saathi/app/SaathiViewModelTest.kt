@@ -13,6 +13,7 @@ import com.saathi.app.data.models.GeneratedPairingCode
 import com.saathi.app.data.models.PairingRequest
 import com.saathi.app.data.models.PairingRequestStatus
 import com.saathi.app.data.models.UserAccount
+import com.saathi.app.elderly.ElderlyProfileGateway
 import com.saathi.app.emergency.EmergencyBackendGateway
 import com.saathi.app.firebase.AuthSessionResult
 import com.saathi.app.firebase.RemoteSyncGateway
@@ -20,6 +21,7 @@ import com.saathi.app.model.AppLanguage
 import com.saathi.app.model.CloseContact
 import com.saathi.app.model.ContactRelationship
 import com.saathi.app.model.ElderlyTextSize
+import com.saathi.app.model.EmergencyAlert
 import com.saathi.app.model.HomeShortcutOption
 import com.saathi.app.model.RemoteElderlyConfig
 import com.saathi.app.model.SafetyVerdict
@@ -239,6 +241,71 @@ private class FakeEmergencyGateway : EmergencyBackendGateway {
         alertsFlow
 }
 
+private class FakeElderlyProfileGateway : ElderlyProfileGateway {
+    val profileFlow = MutableStateFlow<RemoteElderlyConfig?>(null)
+    val contactsFlow = MutableStateFlow<List<CloseContact>>(emptyList())
+    val profileAlertsFlow = MutableStateFlow<List<EmergencyAlert>>(emptyList())
+    val pingedIds = mutableListOf<String>()
+    val publishedLocations = mutableListOf<Triple<String, Pair<Double, Double>, String>>()
+    val publishedCheckIns = mutableListOf<Triple<String, String, String>>()
+    val publishedHelpRequests = mutableListOf<Pair<String, String>>()
+    val resolvedProfileAlerts = mutableListOf<Pair<String, String>>()
+
+    override fun observeElderlyProfile(elderlyUid: String): Flow<RemoteElderlyConfig> =
+        profileFlow.filterNotNull()
+
+    override fun observeCloseContacts(elderlyUid: String): Flow<List<CloseContact>> =
+        contactsFlow
+
+    override fun observeProfileAlerts(elderlyUid: String): Flow<List<EmergencyAlert>> =
+        profileAlertsFlow
+
+    override suspend fun updateSettings(config: RemoteElderlyConfig, updatedBy: UserRole) {
+        profileFlow.value = config
+    }
+
+    override suspend fun syncCloseContacts(elderlyUid: String, contacts: List<CloseContact>) {
+        contactsFlow.value = contacts
+    }
+
+    override suspend fun publishLiveLocation(
+        elderlyUid: String,
+        latitude: Double,
+        longitude: Double,
+        locationUrl: String,
+        address: String
+    ) {
+        publishedLocations.add(Triple(elderlyUid, latitude to longitude, address))
+    }
+
+    override suspend fun requestLocationPing(elderlyUid: String) {
+        pingedIds.add(elderlyUid)
+    }
+
+    override suspend fun publishDailyCheckIn(
+        elderlyUid: String,
+        dateIso: String,
+        timeLabel: String,
+        timestampMillis: Long,
+        honorificName: String
+    ) {
+        publishedCheckIns.add(Triple(elderlyUid, dateIso, timeLabel))
+    }
+
+    override suspend fun publishAssistanceRequest(
+        elderlyUid: String,
+        senderName: String,
+        message: String,
+        timestampMillis: Long
+    ) {
+        publishedHelpRequests.add(elderlyUid to senderName)
+    }
+
+    override suspend fun resolveProfileAlert(elderlyUid: String, alertId: String) {
+        resolvedProfileAlerts.add(elderlyUid to alertId)
+    }
+}
+
 class SaathiViewModelTest {
 
     private fun createViewModel(
@@ -247,6 +314,7 @@ class SaathiViewModelTest {
         remoteSync: RemoteSyncGateway? = null,
         authGateway: AuthGateway? = null,
         pairingGateway: PairingGateway? = null,
+        elderlyGateway: ElderlyProfileGateway? = null,
         emergencyGateway: EmergencyBackendGateway? = null
     ): SaathiViewModel =
         SaathiViewModel(
@@ -255,6 +323,7 @@ class SaathiViewModelTest {
             remoteSync = remoteSync,
             authGateway = authGateway,
             pairingGateway = pairingGateway,
+            elderlyGateway = elderlyGateway,
             emergencyGateway = emergencyGateway,
             customScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         )
@@ -620,5 +689,112 @@ class SaathiViewModelTest {
         vm.markSosSafeAndFinish()
         assertEquals(1, emergency.resolvedAlerts.size)
         assertEquals(emergency.recordedAlerts.first(), emergency.resolvedAlerts.first())
+    }
+
+    @Test
+    fun locationSync_familyPingAndIncomingLocationUpdateState() {
+        val prefs = FakePreferencesGateway(
+            RemoteElderlyConfig(
+                elderlyId = "elder-uid-1",
+                elderlyName = "Ramesh",
+                honorificName = "Appa",
+                locationSharingEnabled = true
+            )
+        )
+        val sync = FakeRemoteSyncGateway(isCloudConfigured = true)
+        val elderlyGateway = FakeElderlyProfileGateway()
+        val vm = createViewModel(
+            prefsGateway = prefs,
+            remoteSync = sync,
+            elderlyGateway = elderlyGateway
+        )
+
+        vm.requestFamilyLocationRefresh()
+        assertEquals(listOf("elder-uid-1"), elderlyGateway.pingedIds)
+        assertTrue(vm.uiState.value.isLocationRefreshing)
+
+        vm.startRealtimeListeners("elder-uid-1")
+        elderlyGateway.profileFlow.value = RemoteElderlyConfig(
+            elderlyId = "elder-uid-1",
+            elderlyName = "Ramesh",
+            honorificName = "Appa",
+            locationSharingEnabled = true,
+            lastLatitude = 10.5276,
+            lastLongitude = 76.2144,
+            lastLocationUrl = "https://maps.google.com/?q=10.5276,76.2144",
+            lastLocationAddress = "Thrissur, Kerala",
+            lastLocationUpdatedAtMillis = 1_700_000_000_000L
+        )
+
+        assertEquals(10.5276, vm.uiState.value.remoteConfig.lastLatitude!!, 0.0001)
+        assertEquals(76.2144, vm.uiState.value.remoteConfig.lastLongitude!!, 0.0001)
+        assertEquals("Thrissur, Kerala", vm.uiState.value.remoteConfig.lastLocationAddress)
+        assertEquals("Thrissur, Kerala", vm.uiState.value.elderlyProfile.city)
+        assertEquals("Thrissur, Kerala", vm.uiState.value.elderlyProfile.locationAddress)
+        assertFalse(vm.uiState.value.isLocationRefreshing)
+        vm.signOutSession()
+    }
+
+    @Test
+    fun dailyCheckInAndHelpRequest_publishSyncAndMergeWithSos() {
+        val prefs = FakePreferencesGateway(
+            RemoteElderlyConfig(
+                elderlyId = "elder-uid-1",
+                elderlyName = "Ramesh",
+                honorificName = "Appa"
+            )
+        )
+        val sync = FakeRemoteSyncGateway(isCloudConfigured = true)
+        val elderlyGateway = FakeElderlyProfileGateway()
+        val emergencyGateway = FakeEmergencyGateway()
+        val vm = createViewModel(
+            prefsGateway = prefs,
+            remoteSync = sync,
+            elderlyGateway = elderlyGateway,
+            emergencyGateway = emergencyGateway
+        )
+
+        vm.completeDailyCheckIn("Checked in!")
+        assertTrue(vm.uiState.value.hasCheckedInToday)
+        assertTrue(vm.uiState.value.dailyPulseHistory.first().checkedIn)
+        assertEquals(1, elderlyGateway.publishedCheckIns.size)
+        assertEquals("elder-uid-1", elderlyGateway.publishedCheckIns.first().first)
+        assertEquals("Checked in!", vm.uiState.value.statusBannerMessage)
+
+        vm.requestFamilyAssistance("Help sent!")
+        assertEquals("Help sent!", vm.uiState.value.statusBannerMessage)
+        assertTrue(vm.uiState.value.lastAssistanceRequestedTime != null)
+        assertEquals(listOf("elder-uid-1" to "Appa"), elderlyGateway.publishedHelpRequests)
+
+        vm.startRealtimeListeners("elder-uid-1")
+        emergencyGateway.alertsFlow.value = listOf(
+            EmergencyAlertDocument(
+                alertId = "sos-1",
+                elderlyUid = "elder-uid-1",
+                locationUrl = "https://maps.google.com/?q=10.5,76.2",
+                timestampMillis = 2_000L,
+                status = "active"
+            )
+        )
+        elderlyGateway.profileAlertsFlow.value = listOf(
+            EmergencyAlert(
+                id = "assist-99",
+                title = "Appa requested help",
+                detail = "Tapped Ask Family for Help",
+                timestamp = "Today, 9:00 PM",
+                isResolved = false,
+                isCritical = true,
+                type = "assistance",
+                timestampMillis = 3_000L
+            )
+        )
+
+        val mergedIds = vm.uiState.value.emergencyAlerts.map { it.id }
+        assertTrue("sos-1" in mergedIds)
+        assertTrue("assist-99" in mergedIds)
+
+        vm.resolveAlert("assist-99")
+        assertTrue(listOf("elder-uid-1" to "assist-99") == elderlyGateway.resolvedProfileAlerts)
+        vm.signOutSession()
     }
 }

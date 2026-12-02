@@ -314,6 +314,7 @@ fun SaathiNavGraph(
                     FamilyDashboardScreen(
                         state = uiState,
                         onResolveAlert = saathiViewModel::resolveAlert,
+                        onRefreshLocation = saathiViewModel::requestFamilyLocationRefresh,
                         onOpenManageFather = { navController.navigate(SaathiRoutes.MANAGE_FATHER) },
                         onOpenCloseContacts = { navController.navigate(SaathiRoutes.CLOSE_CONTACTS) },
                         onLinkPairingCode = saathiViewModel::linkParentByPairingCode,

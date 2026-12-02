@@ -1,24 +1,52 @@
 package com.saathi.app.elderly
 
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.saathi.app.data.remote.FirebaseBackendClient
 import com.saathi.app.data.remote.awaitResult
 import com.saathi.app.family.toRemoteElderlyConfig
 import com.saathi.app.model.CloseContact
 import com.saathi.app.model.ContactRelationship
+import com.saathi.app.model.EmergencyAlert
 import com.saathi.app.model.RemoteElderlyConfig
 import com.saathi.app.model.UserRole
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 interface ElderlyProfileGateway {
     fun observeElderlyProfile(elderlyUid: String): Flow<RemoteElderlyConfig>
     fun observeCloseContacts(elderlyUid: String): Flow<List<CloseContact>>
+    fun observeProfileAlerts(elderlyUid: String): Flow<List<EmergencyAlert>>
     suspend fun updateSettings(config: RemoteElderlyConfig, updatedBy: UserRole)
     suspend fun syncCloseContacts(elderlyUid: String, contacts: List<CloseContact>)
+    suspend fun publishLiveLocation(
+        elderlyUid: String,
+        latitude: Double,
+        longitude: Double,
+        locationUrl: String,
+        address: String
+    )
+    suspend fun requestLocationPing(elderlyUid: String)
+    suspend fun publishDailyCheckIn(
+        elderlyUid: String,
+        dateIso: String,
+        timeLabel: String,
+        timestampMillis: Long,
+        honorificName: String
+    )
+    suspend fun publishAssistanceRequest(
+        elderlyUid: String,
+        senderName: String,
+        message: String,
+        timestampMillis: Long
+    )
+    suspend fun resolveProfileAlert(elderlyUid: String, alertId: String)
 }
 
 class FirebaseElderlyProfileRepository(
@@ -135,6 +163,176 @@ class FirebaseElderlyProfileRepository(
                 }
                 contactsRef.document(contact.id).set(data, SetOptions.merge()).awaitResult()
             }
+        }
+    }
+
+    override suspend fun publishLiveLocation(
+        elderlyUid: String,
+        latitude: Double,
+        longitude: Double,
+        locationUrl: String,
+        address: String
+    ) {
+        val db = backend.firestore ?: return
+        if (elderlyUid.isBlank() || elderlyUid.startsWith("local-")) return
+
+        val now = System.currentTimeMillis()
+        runCatching {
+            db.collection("elderlyProfiles")
+                .document(elderlyUid)
+                .set(
+                    mapOf(
+                        "lastLatitude" to latitude,
+                        "lastLongitude" to longitude,
+                        "lastLocationUrl" to locationUrl,
+                        "lastLocationAddress" to address,
+                        "lastLocationUpdatedAtMillis" to now,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ),
+                    SetOptions.merge()
+                )
+                .awaitResult()
+        }
+    }
+
+    override suspend fun requestLocationPing(elderlyUid: String) {
+        val db = backend.firestore ?: return
+        if (elderlyUid.isBlank() || elderlyUid.startsWith("local-")) return
+
+        runCatching {
+            db.collection("elderlyProfiles")
+                .document(elderlyUid)
+                .update(
+                    mapOf(
+                        "locationPingRequestedAtMillis" to System.currentTimeMillis(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .awaitResult()
+        }
+    }
+
+    override fun observeProfileAlerts(elderlyUid: String): Flow<List<EmergencyAlert>> {
+        val db = backend.firestore ?: return emptyFlow()
+        if (elderlyUid.isBlank() || elderlyUid.startsWith("local-")) return emptyFlow()
+
+        return callbackFlow {
+            val reg = db.collection("elderlyProfiles")
+                .document(elderlyUid)
+                .collection("alerts")
+                .orderBy("timestampMillis", Query.Direction.DESCENDING)
+                .limit(30)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    val formatter = SimpleDateFormat("dd MMM, h:mm a", Locale.getDefault())
+                    val alerts = snapshot.documents.mapNotNull { doc ->
+                        val title = doc.getString("title") ?: return@mapNotNull null
+                        val detail = doc.getString("detail").orEmpty()
+                        val tsMillis = doc.getLong("timestampMillis") ?: 0L
+                        val resolved = doc.getBoolean("isResolved") ?: false
+                        val inferredType = doc.getString("type") ?: when {
+                            doc.id.startsWith("assist-") -> "assistance"
+                            doc.id.startsWith("checkin-") -> "checkin"
+                            else -> "general"
+                        }
+                        EmergencyAlert(
+                            id = doc.id,
+                            title = title,
+                            detail = detail,
+                            timestamp = if (tsMillis > 0L) formatter.format(Date(tsMillis)) else "Just now",
+                            isResolved = resolved,
+                            isCritical = inferredType == "assistance" && !resolved,
+                            type = inferredType,
+                            timestampMillis = tsMillis
+                        )
+                    }
+                    trySend(alerts)
+                }
+            awaitClose { reg.remove() }
+        }
+    }
+
+    override suspend fun publishDailyCheckIn(
+        elderlyUid: String,
+        dateIso: String,
+        timeLabel: String,
+        timestampMillis: Long,
+        honorificName: String
+    ) {
+        val db = backend.firestore ?: return
+        if (elderlyUid.isBlank() || elderlyUid.startsWith("local-")) return
+
+        val profileRef = db.collection("elderlyProfiles").document(elderlyUid)
+        runCatching {
+            profileRef.set(
+                mapOf(
+                    "lastCheckInDate" to dateIso,
+                    "lastCheckInTime" to timeLabel,
+                    "lastCheckInAtMillis" to timestampMillis,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).awaitResult()
+        }
+        runCatching {
+            profileRef.collection("alerts")
+                .document("checkin-$timestampMillis")
+                .set(
+                    mapOf(
+                        "type" to "checkin",
+                        "title" to "$honorificName completed Daily Check-in",
+                        "detail" to "$honorificName tapped Daily Check-in at $timeLabel.",
+                        "timestampMillis" to timestampMillis,
+                        "isResolved" to true
+                    )
+                )
+                .awaitResult()
+        }
+    }
+
+    override suspend fun publishAssistanceRequest(
+        elderlyUid: String,
+        senderName: String,
+        message: String,
+        timestampMillis: Long
+    ) {
+        val db = backend.firestore ?: return
+        if (elderlyUid.isBlank() || elderlyUid.startsWith("local-")) return
+
+        runCatching {
+            db.collection("elderlyProfiles")
+                .document(elderlyUid)
+                .collection("alerts")
+                .document("assist-$timestampMillis")
+                .set(
+                    mapOf(
+                        "type" to "assistance",
+                        "title" to "$senderName requested help",
+                        "detail" to message,
+                        "timestampMillis" to timestampMillis,
+                        "isResolved" to false
+                    )
+                )
+                .awaitResult()
+        }
+    }
+
+    override suspend fun resolveProfileAlert(elderlyUid: String, alertId: String) {
+        val db = backend.firestore ?: return
+        if (elderlyUid.isBlank() || elderlyUid.startsWith("local-") || alertId.isBlank()) return
+
+        runCatching {
+            db.collection("elderlyProfiles")
+                .document(elderlyUid)
+                .collection("alerts")
+                .document(alertId)
+                .update(
+                    mapOf(
+                        "isResolved" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .awaitResult()
         }
     }
 }

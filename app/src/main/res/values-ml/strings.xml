@@ -271,4 +271,18 @@
     <string name="pairing_approved_status">അംഗീകരിച്ചു • ബന്ധിപ്പിച്ചു</string>
     <string name="pairing_rejected_status">നിരസിച്ചു</string>
     <string name="pairing_manage_profiles">ബന്ധിപ്പിച്ച മുതിർന്നവർ</string>
+
+    <!-- Family Location Screen -->
+    <string name="location_parent_title">%1$s-ന്റെ ലൊക്കേഷൻ</string>
+    <string name="location_waiting">മാതാപിതാക്കളുടെ ഫോണിൽ നിന്നുള്ള തത്സമയ GPS കാത്തിരിക്കുന്നു</string>
+    <string name="location_paused">ക്രമീകരണങ്ങളിൽ ലൊക്കേഷൻ പങ്കിടൽ നിർത്തിവെച്ചിരിക്കുന്നു</string>
+    <string name="location_request_live">തത്സമയ ലൊക്കേഷൻ ആവശ്യപ്പെടുക</string>
+    <string name="location_refresh">ലൊക്കേഷൻ പുതുക്കുക</string>
+    <string name="location_open_maps">Google Maps-ൽ തുറക്കുക</string>
+    <string name="location_updated_just_now">ഇപ്പോൾ പുതുക്കി</string>
+    <string name="location_updated_time">പുതുക്കിയത്: %1$s</string>
+    <string name="location_from_sos">SOS അലർട്ടിൽ നിന്ന്</string>
+    <string name="home_help_sent_time">സഹായ അഭ്യർത്ഥന അയച്ചു (%1$s)</string>
+    <string name="family_checkin_history">ദൈനംദിന ചെക്ക്-ഇൻ ചരിത്രം</string>
+    <string name="family_alert_tap_resolve">പരിഹരിച്ചതായി രേഖപ്പെടുത്താൻ ടാപ്പ് ചെയ്യുക</string>
 </resources>

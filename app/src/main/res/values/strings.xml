@@ -271,4 +271,18 @@
     <string name="pairing_approved_status">Approved &amp; Connected</string>
     <string name="pairing_rejected_status">Declined</string>
     <string name="pairing_manage_profiles">Connected Seniors</string>
+
+    <!-- Family Location Screen -->
+    <string name="location_parent_title">%1$s\'s Location</string>
+    <string name="location_waiting">Waiting for live GPS from parent\'s phone</string>
+    <string name="location_paused">Location sharing is paused in settings</string>
+    <string name="location_request_live">Request Live Location</string>
+    <string name="location_refresh">Refresh location</string>
+    <string name="location_open_maps">Open in Google Maps</string>
+    <string name="location_updated_just_now">Updated just now</string>
+    <string name="location_updated_time">Updated %1$s</string>
+    <string name="location_from_sos">From SOS alert</string>
+    <string name="home_help_sent_time">Help request sent at %1$s</string>
+    <string name="family_checkin_history">Daily Check-in History</string>
+    <string name="family_alert_tap_resolve">Tap to mark resolved</string>
 </resources>

@@ -1,9 +1,12 @@
 package com.saathi.app.ui.screens
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,15 +39,18 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -57,6 +63,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +71,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -76,6 +82,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.saathi.app.R
 import com.saathi.app.data.models.PairingRequestStatus
 import com.saathi.app.model.ContactRelationship
@@ -118,6 +128,7 @@ private enum class FamilySubPage {
 fun FamilyDashboardScreen(
     state: SaathiUiState,
     onResolveAlert: (String) -> Unit,
+    onRefreshLocation: () -> Unit = {},
     onOpenManageFather: () -> Unit,
     onOpenCloseContacts: () -> Unit,
     onLinkPairingCode: (String) -> Unit,
@@ -134,6 +145,12 @@ fun FamilyDashboardScreen(
     var selectedTab by remember { mutableStateOf(FamilyTab.HOME) }
     var subPage by remember { mutableStateOf(FamilySubPage.NONE) }
 
+    LaunchedEffect(subPage) {
+        if (subPage == FamilySubPage.LOCATION) {
+            onRefreshLocation()
+        }
+    }
+
     BackHandler(enabled = subPage != FamilySubPage.NONE || selectedTab != FamilyTab.HOME) {
         if (subPage != FamilySubPage.NONE) {
             subPage = FamilySubPage.NONE
@@ -146,6 +163,7 @@ fun FamilyDashboardScreen(
         FamilySubPage.LOCATION -> {
             FamilyLocationView(
                 state = state,
+                onRefreshLocation = onRefreshLocation,
                 onToggleLocationSharing = onToggleLocationSharing,
                 onBackClick = { subPage = FamilySubPage.NONE },
                 modifier = modifier
@@ -472,19 +490,115 @@ private fun FamilyGridCard(
     }
 }
 
+private fun parseCoordinatesFromUrl(url: String?): Pair<Double, Double>? {
+    if (url.isNullOrBlank()) return null
+    val match = Regex("q=(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?)").find(url) ?: return null
+    val lat = match.groupValues[1].toDoubleOrNull() ?: return null
+    val lng = match.groupValues[2].toDoubleOrNull() ?: return null
+    return lat to lng
+}
+
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun FamilyLocationView(
     state: SaathiUiState,
+    onRefreshLocation: () -> Unit,
     onToggleLocationSharing: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val mapsUrl = state.sosLocationState.mapsUrl
-    val locationLine = if (state.sosLocationState.mapsUrl != null) {
-        state.sosLocationState.statusMessage
+    val sharingEnabled = state.remoteConfig.locationSharingEnabled && state.remoteSettings.locationSharingEnabled
+    val latestAlertWithLocation = remember(state.remoteEmergencyAlerts) {
+        state.remoteEmergencyAlerts.firstOrNull {
+            (it.latitude != null && it.longitude != null) || it.locationUrl.isNotBlank()
+        }
+    }
+    val parsedAlertCoords = remember(latestAlertWithLocation) {
+        parseCoordinatesFromUrl(latestAlertWithLocation?.locationUrl)
+    }
+    val parsedConfigCoords = remember(state.remoteConfig.lastLocationUrl) {
+        parseCoordinatesFromUrl(state.remoteConfig.lastLocationUrl)
+    }
+
+    val resolvedLat = state.remoteConfig.lastLatitude
+        ?: parsedConfigCoords?.first
+        ?: latestAlertWithLocation?.latitude
+        ?: parsedAlertCoords?.first
+        ?: state.sosLocationState.latitude
+    val resolvedLng = state.remoteConfig.lastLongitude
+        ?: parsedConfigCoords?.second
+        ?: latestAlertWithLocation?.longitude
+        ?: parsedAlertCoords?.second
+        ?: state.sosLocationState.longitude
+
+    val resolvedMapsUrl = state.remoteConfig.lastLocationUrl?.takeIf { it.isNotBlank() }
+        ?: resolvedLat?.let { lat ->
+            resolvedLng?.let { lng ->
+                String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", lat, lng)
+            }
+        }
+        ?: latestAlertWithLocation?.locationUrl?.takeIf { it.isNotBlank() }
+        ?: state.sosLocationState.mapsUrl
+
+    val formattedCoords = if (resolvedLat != null && resolvedLng != null) {
+        String.format(Locale.US, "%.5f, %.5f", resolvedLat, resolvedLng)
     } else {
-        state.elderlyProfile.city
+        null
+    }
+
+    val locationLine = when {
+        !sharingEnabled && resolvedLat == null -> stringResource(R.string.location_paused)
+        !state.remoteConfig.lastLocationAddress.isNullOrBlank() -> state.remoteConfig.lastLocationAddress
+        formattedCoords != null -> formattedCoords
+        state.sosLocationState.mapsUrl != null -> state.sosLocationState.statusMessage
+        else -> stringResource(R.string.location_waiting)
+    }
+
+    val updatedLine = when {
+        !sharingEnabled -> stringResource(R.string.location_paused)
+        state.remoteConfig.lastLocationUpdatedAtMillis > 0L -> {
+            val formatted = remember(state.remoteConfig.lastLocationUpdatedAtMillis) {
+                SimpleDateFormat("hh:mm a, dd MMM", Locale.getDefault())
+                    .format(Date(state.remoteConfig.lastLocationUpdatedAtMillis))
+            }
+            stringResource(R.string.location_updated_time, formatted)
+        }
+        latestAlertWithLocation != null -> {
+            if (latestAlertWithLocation.timestampMillis > 0L) {
+                val formatted = remember(latestAlertWithLocation.timestampMillis) {
+                    SimpleDateFormat("hh:mm a, dd MMM", Locale.getDefault())
+                        .format(Date(latestAlertWithLocation.timestampMillis))
+                }
+                stringResource(R.string.location_updated_time, formatted)
+            } else {
+                stringResource(R.string.location_from_sos)
+            }
+        }
+        state.sosLocationState.mapsUrl != null -> state.sosLocationState.statusMessage
+        else -> stringResource(R.string.location_waiting)
+    }
+
+    val parentHonorific = state.remoteConfig.honorificName
+        .ifBlank { state.elderlyProfile.honorificName }
+        .ifBlank { "Appa" }
+
+    val osmUrl = remember(resolvedLat, resolvedLng) {
+        if (resolvedLat != null && resolvedLng != null) {
+            val delta = 0.008
+            String.format(
+                Locale.US,
+                "https://www.openstreetmap.org/export/embed.html?bbox=%.6f%%2C%.6f%%2C%.6f%%2C%.6f&layer=mapnik&marker=%.6f%%2C%.6f",
+                resolvedLng - delta,
+                resolvedLat - delta,
+                resolvedLng + delta,
+                resolvedLat + delta,
+                resolvedLat,
+                resolvedLng
+            )
+        } else {
+            null
+        }
     }
 
     Column(
@@ -494,7 +608,7 @@ private fun FamilyLocationView(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Header matching Screen 7: "<  Location"
+        // Header: "<  Location  [Refresh]"
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -508,75 +622,130 @@ private fun FamilyLocationView(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.common_back),
                     tint = TextPrimary,
                     modifier = Modifier.size(28.dp)
                 )
             }
             Text(
-                text = "Location",
+                text = stringResource(R.string.family_location),
                 style = MaterialTheme.typography.headlineMedium.copy(
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 ),
                 modifier = Modifier.align(Alignment.Center)
             )
+            IconButton(
+                onClick = onRefreshLocation,
+                enabled = !state.isLocationRefreshing && sharingEnabled,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(48.dp)
+            ) {
+                if (state.isLocationRefreshing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.5.dp,
+                        color = DeepTeal
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.location_refresh),
+                        tint = if (sharingEnabled) DeepTeal else TextSecondary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
         }
 
-        // Map Visual + Floating Card matching Screen 7
+        // Live OpenStreetMap View + Floating Card
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .background(Color(0xFFECEBE4))
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                drawRect(color = Color(0xFFECEBE4))
-
-                // Soft park blocks
-                drawRect(
-                    color = Color(0xFFDCEADF),
-                    topLeft = Offset(w * 0.08f, h * 0.14f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.34f, h * 0.22f)
+            if (osmUrl != null) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.loadWithOverviewMode = true
+                            settings.useWideViewPort = true
+                            webViewClient = WebViewClient()
+                            tag = osmUrl
+                            loadUrl(osmUrl)
+                        }
+                    },
+                    update = { webView ->
+                        if (webView.tag as? String != osmUrl) {
+                            webView.tag = osmUrl
+                            webView.loadUrl(osmUrl)
+                        }
+                    }
                 )
-                drawRect(
-                    color = Color(0xFFDCEADF),
-                    topLeft = Offset(w * 0.60f, h * 0.50f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.30f, h * 0.24f)
-                )
-
-                // Clean map road grid
-                val roadColor = Color.White
-                val majorWidth = 18f
-                val minorWidth = 10f
-                drawLine(roadColor, Offset(0f, h * 0.28f), Offset(w, h * 0.42f), majorWidth)
-                drawLine(roadColor, Offset(w * 0.36f, 0f), Offset(w * 0.56f, h), majorWidth)
-                drawLine(roadColor, Offset(0f, h * 0.62f), Offset(w, h * 0.55f), minorWidth)
-                drawLine(roadColor, Offset(w * 0.18f, 0f), Offset(w * 0.14f, h), minorWidth)
-                drawLine(roadColor, Offset(w * 0.78f, 0f), Offset(w * 0.84f, h), minorWidth)
-
-                // Accuracy halo centered at pin
-                val center = Offset(w * 0.50f, h * 0.40f)
-                drawCircle(
-                    color = SoftMintAccent.copy(alpha = 0.20f),
-                    radius = w * 0.22f,
-                    center = center
-                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 32.dp)
+                        .padding(bottom = 84.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.size(72.dp),
+                        shape = CircleShape,
+                        color = DeepTealContainer
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (sharingEnabled) Icons.Rounded.LocationOn else Icons.Rounded.LocationOff,
+                                contentDescription = null,
+                                tint = DeepTeal,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(
+                            if (sharingEnabled) R.string.location_waiting else R.string.location_paused
+                        ),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        textAlign = TextAlign.Center
+                    )
+                    Button(
+                        onClick = {
+                            if (sharingEnabled) onRefreshLocation() else onToggleLocationSharing()
+                        },
+                        enabled = !state.isLocationRefreshing,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DeepTeal,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (sharingEnabled) R.string.location_request_live else R.string.family_location
+                            ),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
 
-            // Red Location Pin centered in accuracy ring
-            Icon(
-                imageVector = Icons.Rounded.LocationOn,
-                contentDescription = "Appa's Location Pin",
-                tint = EmergencyRed,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 185.dp)
-                    .size(56.dp)
-            )
-
-            // Floating bottom Location card matching Screen 7
+            // Floating bottom Location card
             SaathiSurfaceCard(
                 contentPadding = PaddingValues(18.dp),
                 cornerRadius = 24.dp,
@@ -593,7 +762,7 @@ private fun FamilyLocationView(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Appa's Location",
+                            text = stringResource(R.string.location_parent_title, parentHonorific),
                             style = MaterialTheme.typography.titleLarge.copy(
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold
@@ -605,23 +774,26 @@ private fun FamilyLocationView(
                             style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary)
                         )
                         Text(
-                            text = if (state.remoteSettings.locationSharingEnabled) {
-                                state.elderlyProfile.locationUpdatedAt
-                            } else {
-                                "Sharing paused"
-                            },
+                            text = updatedLine,
                             style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
                         )
                     }
 
+                    Spacer(modifier = Modifier.width(12.dp))
+
                     Surface(
                         onClick = {
-                            val targetUrl = mapsUrl ?: "https://maps.google.com/?q=Thrissur,Kerala"
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
+                            if (resolvedMapsUrl != null) {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(resolvedMapsUrl))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            } else if (sharingEnabled) {
+                                onRefreshLocation()
+                            } else {
+                                onToggleLocationSharing()
                             }
                         },
                         modifier = Modifier.size(48.dp),
@@ -630,8 +802,10 @@ private fun FamilyLocationView(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.NearMe,
-                                contentDescription = "Open in Maps",
+                                imageVector = if (resolvedMapsUrl != null) Icons.Rounded.NearMe else Icons.Rounded.Refresh,
+                                contentDescription = stringResource(
+                                    if (resolvedMapsUrl != null) R.string.location_open_maps else R.string.location_refresh
+                                ),
                                 tint = DeepTeal,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -677,7 +851,7 @@ private fun FamilyAlertsView(
                 )
             }
             Text(
-                text = "Alerts",
+                text = stringResource(R.string.family_alerts),
                 style = MaterialTheme.typography.headlineMedium.copy(
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
@@ -736,7 +910,7 @@ private fun AlertListRowCard(
                     .background(badgeColor),
                 contentAlignment = Alignment.Center
             ) {
-                if (isCriticalActive) {
+                if (isCriticalActive && alert.type == "sos") {
                     Text(
                         text = "SOS",
                         fontSize = 13.sp,
@@ -745,7 +919,7 @@ private fun AlertListRowCard(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.Check,
+                        imageVector = if (alert.isResolved) Icons.Rounded.Check else Icons.Rounded.Notifications,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(26.dp)
@@ -763,10 +937,27 @@ private fun AlertListRowCard(
                         fontWeight = FontWeight.Bold
                     )
                 )
+                if (alert.detail.isNotBlank()) {
+                    Text(
+                        text = alert.detail,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                    )
+                }
                 Text(
                     text = alert.timestamp,
                     style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
                 )
+                if (!alert.isResolved) {
+                    Text(
+                        text = stringResource(R.string.family_alert_tap_resolve),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = badgeColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
             }
 
             Icon(
@@ -789,7 +980,7 @@ private fun FamilyHistoryTabContent(state: SaathiUiState) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Daily Check-in History",
+            text = stringResource(R.string.family_checkin_history),
             style = MaterialTheme.typography.headlineMedium.copy(
                 color = TextPrimary,
                 fontWeight = FontWeight.Bold

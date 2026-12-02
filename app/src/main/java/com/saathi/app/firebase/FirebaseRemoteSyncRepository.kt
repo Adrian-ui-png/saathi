@@ -261,6 +261,15 @@ class FirebaseRemoteSyncRepository(
                         dailyCheckInReminder = snapshot.getBoolean("dailyCheckInReminder") ?: true,
                         locationSharingEnabled = snapshot.getBoolean("locationSharingEnabled") ?: true,
                         sosCountdownSeconds = (snapshot.getLong("sosCountdownSeconds") ?: 5L).toInt(),
+                        lastLatitude = snapshot.getDouble("lastLatitude"),
+                        lastLongitude = snapshot.getDouble("lastLongitude"),
+                        lastLocationUrl = snapshot.getString("lastLocationUrl"),
+                        lastLocationAddress = snapshot.getString("lastLocationAddress"),
+                        lastLocationUpdatedAtMillis = snapshot.getLong("lastLocationUpdatedAtMillis") ?: 0L,
+                        locationPingRequestedAtMillis = snapshot.getLong("locationPingRequestedAtMillis") ?: 0L,
+                        lastCheckInDate = snapshot.getString("lastCheckInDate"),
+                        lastCheckInTime = snapshot.getString("lastCheckInTime"),
+                        lastCheckInAtMillis = snapshot.getLong("lastCheckInAtMillis") ?: 0L,
                         linkedFamilyMembers = linkedMembers,
                         updatedByRole = snapshot.getString("updatedByRole")?.let { raw ->
                             runCatching { UserRole.valueOf(raw) }.getOrNull()
