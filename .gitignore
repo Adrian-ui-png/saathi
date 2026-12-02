@@ -1,0 +1,61 @@
+# Built application files
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Build outputs and Gradle caches
+.gradle/
+build/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+gradle-app.setting
+
+# Kotlin & JVM logs / crash dumps
+.kotlin/
+*.hprof
+*.log
+hs_err_pid*
+replay_pid*
+
+# Local configuration & secrets
+local.properties
+/local.properties
+keystore.properties
+signing.properties
+*.jks
+*.keystore
+
+# Android Studio / IntelliJ IDEA
+*.iml
+*.ipr
+*.iws
+.idea/caches/
+.idea/libraries/
+.idea/shelf/
+.idea/dictionaries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/usage.statistics.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+.idea/deploymentTargetSelector.xml
+.idea/deviceManager.xml
+.idea/gradle.xml
+.idea/misc.xml
+.idea/vcs.xml
+.idea/.name
+
+# Native / C++ / Captures
+.externalNativeBuild/
+.cxx/
+captures/
+/captures
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
