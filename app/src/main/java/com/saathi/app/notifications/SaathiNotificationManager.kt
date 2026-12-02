@@ -19,6 +19,7 @@ object SaathiNotificationChannels {
     const val PAIRING_REQUESTS = "saathi_pairing_requests"
     const val PAIRING_UPDATES = "saathi_pairing_updates"
     const val REMOTE_SETTINGS = "saathi_remote_settings"
+    const val REMINDERS = "saathi_wellbeing_reminders"
 }
 
 object SaathiNotificationManager {
@@ -58,6 +59,15 @@ object SaathiNotificationManager {
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Friendly notifications when family updates Saathi language or accessibility."
+            },
+            NotificationChannel(
+                SaathiNotificationChannels.REMINDERS,
+                "Medication & Wellbeing Reminders",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Scheduled medicine, activity, and appointment reminders with Taken and Skip actions."
+                enableVibration(true)
+                enableLights(true)
             }
         )
 

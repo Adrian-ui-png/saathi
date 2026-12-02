@@ -35,8 +35,7 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "ELEVENLABS_AGENT_ID", "\"${propOrEmpty("ELEVENLABS_AGENT_ID")}\"")
-        buildConfigField("String", "ELEVENLABS_TOKEN_ENDPOINT", "\"${propOrEmpty("ELEVENLABS_TOKEN_ENDPOINT")}\"")
+        buildConfigField("String", "GEMINI_TOKEN_ENDPOINT", "\"${propOrEmpty("GEMINI_TOKEN_ENDPOINT")}\"")
     }
 
     buildTypes {
@@ -76,7 +75,7 @@ dependencies {
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.functions)
-    implementation(libs.elevenlabs.android)
+    implementation(libs.okhttp)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

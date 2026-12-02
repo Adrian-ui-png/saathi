@@ -289,15 +289,21 @@
     <!-- Saathi Companion (ElevenLabs AI Voice Assistant) -->
     <string name="companion_title">Saathi Companion</string>
     <string name="companion_state_idle">Hello! How can I help you today?</string>
+    <string name="companion_state_disconnected">Voice session ended.</string>
     <string name="companion_state_connecting">Connecting to Saathi…</string>
+    <string name="companion_state_reconnecting">Reconnecting to Saathi…</string>
     <string name="companion_state_listening">I\'m listening...</string>
     <string name="companion_state_processing">Let me check that for you.</string>
+    <string name="companion_state_executing_tool">Saving your update securely…</string>
     <string name="companion_state_speaking">Saathi is responding...</string>
     <string name="companion_state_error">Connection problem. Please try again.</string>
     <string name="companion_badge_ready">Ready</string>
+    <string name="companion_badge_disconnected">Disconnected</string>
     <string name="companion_badge_connecting">Connecting</string>
+    <string name="companion_badge_reconnecting">Reconnecting</string>
     <string name="companion_badge_listening">Listening</string>
     <string name="companion_badge_thinking">Checking</string>
+    <string name="companion_badge_executing_tool">Updating</string>
     <string name="companion_badge_speaking">Speaking</string>
     <string name="companion_badge_offline">Attention</string>
     <string name="companion_start_talking">Start Talking</string>
@@ -306,8 +312,8 @@
     <string name="companion_unmute">Unmute</string>
     <string name="companion_type_placeholder">Type a message if you prefer…</string>
     <string name="companion_send">Send</string>
-    <string name="companion_setup_title">ElevenLabs Agent Setup</string>
-    <string name="companion_setup_hint">Enter your public ElevenLabs Agent ID (or leave configured in local.properties). Text fallback works anytime.</string>
+    <string name="companion_setup_title">Gemini Live Setup</string>
+    <string name="companion_setup_hint">Enter your Gemini API key (AIza... or AQ....) for frontend prototype testing, an auth_tokens/... token, or an https:// token backend URL. Stored only on this device.</string>
     <string name="companion_sos_prompt">Need urgent emergency help? Tap to open SOS</string>
     <string name="companion_confirm_call_prompt">Call %1$s (%2$s) now?</string>
     <string name="companion_call_now">Call Now</string>
@@ -334,4 +340,14 @@
     <string name="wellbeing_reminders_title">Reminders</string>
     <string name="wellbeing_add_reminder">Add Reminder</string>
     <string name="wellbeing_no_reminders">No active reminders yet. Ask Saathi or tap + to add one.</string>
+    <string name="wellbeing_skipped">Skipped</string>
+    <string name="wellbeing_skip_btn">Skip</string>
+    <string name="wellbeing_activity_title">Daily Notes &amp; Activities</string>
+    <string name="wellbeing_add_note">Add Note</string>
+    <string name="wellbeing_no_notes">No daily health notes yet. Speak to Saathi or tap + to add one.</string>
+    <string name="wellbeing_source_saathi">Added by Saathi</string>
+    <string name="wellbeing_source_manual">Added manually</string>
+    <string name="wellbeing_source_family">Updated by family member</string>
+    <string name="wellbeing_notif_on">Alert set</string>
+    <string name="wellbeing_notif_off">No alert</string>
 </resources>

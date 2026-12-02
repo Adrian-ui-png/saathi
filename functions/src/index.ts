@@ -21,5 +21,5 @@ export {
 } from "./emergency";
 
 export {
-  getElevenLabsConversationToken,
-} from "./elevenlabs";
+  getGeminiEphemeralToken,
+} from "./gemini";

@@ -1,7 +1,10 @@
 package com.saathi.app.state
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
@@ -62,17 +65,29 @@ import com.saathi.app.model.UserRole
 import com.saathi.app.sos.SmsStatusListener
 import com.saathi.app.sos.SosLocationProvider
 import com.saathi.app.sos.SosSmsSender
+import com.saathi.app.wellbeing.AlarmManagerReminderScheduler
+import com.saathi.app.wellbeing.DataStoreWellbeingStore
 import com.saathi.app.wellbeing.FirebaseWellbeingRepository
+import com.saathi.app.wellbeing.MedicationDoseStatus
 import com.saathi.app.wellbeing.MedicationScheduleItem
 import com.saathi.app.wellbeing.MoodOption
+import com.saathi.app.wellbeing.RecordSource
+import com.saathi.app.wellbeing.ReminderActionReceiver
+import com.saathi.app.wellbeing.ReminderRecurrence
+import com.saathi.app.wellbeing.ReminderScheduleGateway
+import com.saathi.app.wellbeing.ReminderScheduleOutcome
+import com.saathi.app.wellbeing.ReminderStatus
 import com.saathi.app.wellbeing.SaathiReminder
 import com.saathi.app.wellbeing.SleepQuality
+import com.saathi.app.wellbeing.WellbeingActivityEntry
 import com.saathi.app.wellbeing.WellbeingExerciseType
 import com.saathi.app.wellbeing.WellbeingGateway
+import com.saathi.app.wellbeing.WellbeingLocalGateway
 import com.saathi.app.wellbeing.WellbeingMoodEntry
 import com.saathi.app.wellbeing.WellbeingSleepEntry
 import com.saathi.app.wellbeing.WellbeingState
 import kotlinx.coroutines.CoroutineScope
+import java.time.ZoneId
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -96,6 +111,16 @@ sealed interface ContactSaveResult {
         val phoneError: String? = null
     ) : ContactSaveResult
 }
+
+data class ReminderOperationResult(
+    val success: Boolean,
+    val isDuplicate: Boolean = false,
+    val reminder: SaathiReminder? = null,
+    val notificationScheduled: Boolean = false,
+    val notificationsPermitted: Boolean = true,
+    val syncedToCloud: Boolean = false,
+    val message: String
+)
 
 @Immutable
 data class SaathiUiState(
@@ -169,6 +194,8 @@ class SaathiViewModel(
     private val elderlyGateway: ElderlyProfileGateway? = null,
     private val emergencyGateway: EmergencyBackendGateway? = null,
     private val wellbeingGateway: WellbeingGateway? = null,
+    private val wellbeingLocalStore: WellbeingLocalGateway? = null,
+    private val reminderScheduler: ReminderScheduleGateway? = null,
     private val locationProvider: SosLocationProvider? = null,
     private val appContext: Context? = null,
     private val photoCopier: ((String?, String) -> String?)? = null,
@@ -209,8 +236,44 @@ class SaathiViewModel(
     private var seniorLocationPublishJob: Job? = null
     private var remoteSosAlertsList: List<EmergencyAlert> = emptyList()
     private var remoteProfileAlertsList: List<EmergencyAlert> = emptyList()
+    private var pendingDeletedReminderIds: Set<String> = emptySet()
+
+    private val wellbeingSyncReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ReminderActionReceiver.ACTION_WELLBEING_SYNCED) {
+                scope.launch {
+                    wellbeingLocalStore?.readSnapshot()?.let { snapshot ->
+                        _uiState.update { it.copy(wellbeing = snapshot) }
+                    }
+                }
+            }
+        }
+    }
 
     init {
+        appContext?.let { ctx ->
+            runCatching {
+                ContextCompat.registerReceiver(
+                    ctx,
+                    wellbeingSyncReceiver,
+                    IntentFilter(ReminderActionReceiver.ACTION_WELLBEING_SYNCED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+            }
+        }
+
+        wellbeingLocalStore?.let { localWb ->
+            scope.launch {
+                val savedWb = localWb.readSnapshot()
+                pendingDeletedReminderIds = localWb.readPendingDeletedReminderIds()
+                _uiState.update { state ->
+                    state.copy(wellbeing = savedWb)
+                }
+                if (_uiState.value.selectedRole != UserRole.FAMILY) {
+                    reminderScheduler?.rescheduleAll(savedWb.reminders)
+                }
+            }
+        }
         scope.launch {
             contactsStore.closeContacts.collect { savedContacts ->
                 _uiState.update { state ->
@@ -274,6 +337,9 @@ class SaathiViewModel(
         pairingCodeTimerJob?.cancel()
         cancelRealtimeListeners()
         smsSender?.unregister()
+        appContext?.let { ctx ->
+            runCatching { ctx.unregisterReceiver(wellbeingSyncReceiver) }
+        }
     }
 
     private fun cancelRealtimeListeners() {
@@ -1110,19 +1176,92 @@ class SaathiViewModel(
             wellbeingMedsJob?.cancel()
             wellbeingMedsJob = scope.launch {
                 wbGw.observeMedications(elderlyId).collect { remoteMeds ->
-                    if (remoteMeds.isNotEmpty()) {
-                        _uiState.update { state ->
-                            state.copy(wellbeing = state.wellbeing.copy(medications = remoteMeds))
+                    val localPending = _uiState.value.wellbeing.medications.filter { it.pendingSync }
+                    localPending.forEach { med ->
+                        if (wbGw.upsertMedication(elderlyId, med.copy(pendingSync = false))) {
+                            _uiState.update { state ->
+                                state.copy(
+                                    wellbeing = state.wellbeing.copy(
+                                        medications = state.wellbeing.medications.map {
+                                            if (it.id == med.id) it.copy(pendingSync = false) else it
+                                        }
+                                    )
+                                )
+                            }
                         }
                     }
+                    val remoteById = remoteMeds.associateBy { it.id }
+                    val pendingById = localPending.associateBy { it.id }
+                    val base = if (remoteMeds.isNotEmpty()) remoteMeds else _uiState.value.wellbeing.medications
+                    val merged = (base.map { pendingById[it.id] ?: it } +
+                        localPending.filter { it.id !in remoteById && base.none { b -> b.id == it.id } })
+                        .distinctBy { it.id }
+                    _uiState.update { state ->
+                        val next = state.wellbeing.copy(medications = merged)
+                        state.copy(wellbeing = next)
+                    }
+                    wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
                 }
             }
 
             wellbeingRemindersJob?.cancel()
             wellbeingRemindersJob = scope.launch {
                 wbGw.observeReminders(elderlyId).collect { remoteReminders ->
+                    // Flush offline pending deletes cleanly before merging
+                    if (pendingDeletedReminderIds.isNotEmpty()) {
+                        val toRemove = pendingDeletedReminderIds.toList()
+                        val remainingFailed = mutableSetOf<String>()
+                        toRemove.forEach { delId ->
+                            if (!wbGw.deleteReminder(elderlyId, delId)) {
+                                remainingFailed.add(delId)
+                            }
+                        }
+                        pendingDeletedReminderIds = remainingFailed
+                        wellbeingLocalStore?.savePendingDeletedReminderIds(remainingFailed)
+                    }
+
+                    val localReminders = _uiState.value.wellbeing.reminders
+                    val remoteSignatures = remoteReminders.map { reminderSignature(it) }.toSet()
+                    val remoteById = remoteReminders.associateBy { it.id }
+
+                    // Flush offline-created/edited reminders cleanly without creating duplicates
+                    val localPending = localReminders.filter { it.pendingSync && it.id !in pendingDeletedReminderIds }
+                    localPending.forEach { rem ->
+                        val duplicateRemote = remoteById[rem.id] ?: remoteReminders.firstOrNull {
+                            reminderSignature(it) == reminderSignature(rem)
+                        }
+                        if (duplicateRemote != null && duplicateRemote.id != rem.id) {
+                            // Remote already has an equivalent reminder; drop redundant local duplicate
+                            reminderScheduler?.cancelReminder(rem.id)
+                        } else {
+                            val synced = wbGw.upsertReminder(elderlyId, rem.copy(pendingSync = false))
+                            if (synced) {
+                                _uiState.update { state ->
+                                    state.copy(
+                                        wellbeing = state.wellbeing.copy(
+                                            reminders = state.wellbeing.reminders.map {
+                                                if (it.id == rem.id) it.copy(pendingSync = false) else it
+                                            }
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val filteredRemote = remoteReminders.filterNot { it.id in pendingDeletedReminderIds }
+                    val pendingUnique = localPending.filter { rem ->
+                        rem.id !in remoteById && reminderSignature(rem) !in remoteSignatures
+                    }
+                    val merged = (pendingUnique + filteredRemote).distinctBy { reminderSignature(it) }
+
                     _uiState.update { state ->
-                        state.copy(wellbeing = state.wellbeing.copy(reminders = remoteReminders))
+                        state.copy(wellbeing = state.wellbeing.copy(reminders = merged))
+                    }
+                    wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+
+                    if (_uiState.value.selectedRole != UserRole.FAMILY) {
+                        reminderScheduler?.rescheduleAll(merged)
                     }
                 }
             }
@@ -1130,7 +1269,12 @@ class SaathiViewModel(
             wellbeingLogsJob?.cancel()
             wellbeingLogsJob = scope.launch {
                 wbGw.observeWellbeingLogs(elderlyId).collect { rawLogs ->
-                    val moods = rawLogs.filter { it["type"] == "mood" }.mapNotNull { doc ->
+                    val localWb = _uiState.value.wellbeing
+                    localWb.moodHistory.filter { it.pendingSync }.forEach { wbGw.recordMood(elderlyId, it) }
+                    localWb.sleepHistory.filter { it.pendingSync }.forEach { wbGw.recordSleep(elderlyId, it) }
+                    localWb.activityLogs.filter { it.pendingSync }.forEach { wbGw.recordActivity(elderlyId, it) }
+
+                    val remoteMoods = rawLogs.filter { it["type"] == "mood" }.mapNotNull { doc ->
                         val id = doc["id"] as? String ?: return@mapNotNull null
                         val mood = doc["mood"] as? String ?: return@mapNotNull null
                         WellbeingMoodEntry(
@@ -1139,10 +1283,11 @@ class SaathiViewModel(
                             note = doc["note"] as? String ?: "",
                             dateIso = doc["dateIso"] as? String ?: "",
                             timeLabel = doc["timeLabel"] as? String ?: "",
+                            source = RecordSource.fromRaw(doc["source"] as? String),
                             timestampMillis = (doc["timestampMillis"] as? Number)?.toLong() ?: 0L
                         )
                     }
-                    val sleeps = rawLogs.filter { it["type"] == "sleep" }.mapNotNull { doc ->
+                    val remoteSleeps = rawLogs.filter { it["type"] == "sleep" }.mapNotNull { doc ->
                         val id = doc["id"] as? String ?: return@mapNotNull null
                         val quality = doc["quality"] as? String ?: return@mapNotNull null
                         WellbeingSleepEntry(
@@ -1150,18 +1295,46 @@ class SaathiViewModel(
                             dateIso = doc["dateIso"] as? String ?: "",
                             quality = quality,
                             hoursSlept = (doc["hoursSlept"] as? Number)?.toDouble() ?: 7.0,
+                            wakeUpTimeLabel = doc["wakeUpTimeLabel"] as? String,
                             note = doc["note"] as? String ?: "",
+                            source = RecordSource.fromRaw(doc["source"] as? String),
                             timestampMillis = (doc["timestampMillis"] as? Number)?.toLong() ?: 0L
                         )
                     }
+                    val remoteActivities = rawLogs.filter { it["type"] == "activity" }.mapNotNull { doc ->
+                        val id = doc["id"] as? String ?: return@mapNotNull null
+                        val title = doc["title"] as? String ?: return@mapNotNull null
+                        WellbeingActivityEntry(
+                            id = id,
+                            title = title,
+                            note = doc["note"] as? String ?: "",
+                            category = doc["category"] as? String ?: "daily_note",
+                            dateIso = doc["dateIso"] as? String ?: "",
+                            timeLabel = doc["timeLabel"] as? String ?: "",
+                            source = RecordSource.fromRaw(doc["source"] as? String),
+                            timestampMillis = (doc["timestampMillis"] as? Number)?.toLong() ?: 0L
+                        )
+                    }
+                    val mergedMoods = (remoteMoods + localWb.moodHistory.filter { it.pendingSync })
+                        .distinctBy { it.id }
+                        .sortedByDescending { it.timestampMillis }
+                    val mergedSleeps = (remoteSleeps + localWb.sleepHistory.filter { it.pendingSync })
+                        .distinctBy { it.id }
+                        .sortedByDescending { it.timestampMillis }
+                    val mergedActivities = (remoteActivities + localWb.activityLogs.filter { it.pendingSync })
+                        .distinctBy { it.id }
+                        .sortedByDescending { it.timestampMillis }
+
                     _uiState.update { state ->
                         state.copy(
                             wellbeing = state.wellbeing.copy(
-                                moodHistory = moods,
-                                sleepHistory = sleeps
+                                moodHistory = mergedMoods,
+                                sleepHistory = mergedSleeps,
+                                activityLogs = mergedActivities
                             )
                         )
                     }
+                    wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
                 }
             }
 
@@ -1175,16 +1348,20 @@ class SaathiViewModel(
                         val breathing = (summary["breathingMinutesToday"] as? Number)?.toInt() ?: 0
                         val meditation = (summary["meditationMinutesToday"] as? Number)?.toInt() ?: 0
                         _uiState.update { state ->
+                            val curWater = if (state.wellbeing.waterDateIso == today) state.wellbeing.waterGlassesToday else 0
+                            val curBreath = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.breathingMinutesToday else 0
+                            val curMed = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.meditationMinutesToday else 0
                             state.copy(
                                 wellbeing = state.wellbeing.copy(
                                     waterDateIso = today,
-                                    waterGlassesToday = water,
+                                    waterGlassesToday = maxOf(water, curWater),
                                     exerciseDateIso = today,
-                                    breathingMinutesToday = breathing,
-                                    meditationMinutesToday = meditation
+                                    breathingMinutesToday = maxOf(breathing, curBreath),
+                                    meditationMinutesToday = maxOf(meditation, curMed)
                                 )
                             )
                         }
+                        wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
                     }
                 }
             }
@@ -2069,11 +2246,31 @@ class SaathiViewModel(
         }
     }
 
+    private fun reminderSignature(reminder: SaathiReminder): String {
+        val datePart = if (reminder.recurrence == ReminderRecurrence.DAILY) "" else reminder.dateIso
+        return listOf(
+            reminder.category.lowercase(),
+            (reminder.medicationName ?: reminder.title).trim().lowercase(),
+            reminder.hour24.toString(),
+            reminder.minute.toString(),
+            reminder.recurrence.name,
+            datePart
+        ).joinToString("|")
+    }
+
+    private fun persistWellbeingLocally() {
+        val snapshot = _uiState.value.wellbeing
+        scope.launch {
+            wellbeingLocalStore?.saveState(snapshot)
+        }
+    }
+
     fun addMedication(
         name: String,
         dosage: String = "1 tablet",
         timeSlotLabel: String = "8:00 AM",
-        instructions: String = "After food"
+        instructions: String = "After food",
+        source: RecordSource = RecordSource.MANUAL
     ): MedicationScheduleItem? {
         val cleanName = name.trim()
         if (cleanName.length < 2) return null
@@ -2082,19 +2279,50 @@ class SaathiViewModel(
             name = cleanName,
             dosage = dosage.trim().ifBlank { "1 tablet" },
             timeSlotLabel = timeSlotLabel.trim().ifBlank { "8:00 AM" },
-            instructions = instructions.trim().ifBlank { "As prescribed" }
+            instructions = instructions.trim().ifBlank { "As prescribed" },
+            source = source,
+            pendingSync = true
         )
         _uiState.update { state ->
             state.copy(
                 wellbeing = state.wellbeing.copy(medications = state.wellbeing.medications + item)
             )
         }
+        persistWellbeingLocally()
         val uid = currentTargetElderlyUid()
-        scope.launch { wellbeingGateway?.upsertMedication(uid, item) }
+        scope.launch {
+            val ok = wellbeingGateway?.upsertMedication(uid, item) == true
+            if (ok) {
+                _uiState.update { state ->
+                    state.copy(
+                        wellbeing = state.wellbeing.copy(
+                            medications = state.wellbeing.medications.map {
+                                if (it.id == item.id) it.copy(pendingSync = false) else it
+                            }
+                        )
+                    )
+                }
+                wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+            }
+        }
         return item
     }
 
-    fun markMedicationTaken(medIdOrName: String): MedicationScheduleItem? {
+    fun markMedicationTaken(
+        medIdOrName: String,
+        source: RecordSource = RecordSource.MANUAL
+    ): MedicationScheduleItem? = updateMedicationStatus(medIdOrName, MedicationDoseStatus.TAKEN, source)
+
+    fun skipMedicationDose(
+        medIdOrName: String,
+        source: RecordSource = RecordSource.MANUAL
+    ): MedicationScheduleItem? = updateMedicationStatus(medIdOrName, MedicationDoseStatus.SKIPPED, source)
+
+    private fun updateMedicationStatus(
+        medIdOrName: String,
+        newStatus: MedicationDoseStatus,
+        source: RecordSource
+    ): MedicationScheduleItem? {
         val today = todayIsoDate()
         val nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
         val query = medIdOrName.trim()
@@ -2106,18 +2334,66 @@ class SaathiViewModel(
             }
             ?: return null
 
-        val updated = match.copy(lastTakenDate = today, takenAtLabel = nowTime)
+        val updated = match.copy(
+            lastStatusDate = today,
+            status = newStatus,
+            takenAtLabel = nowTime,
+            source = source,
+            pendingSync = true
+        )
+        val remStatus = if (newStatus == MedicationDoseStatus.TAKEN) {
+            ReminderStatus.COMPLETED
+        } else {
+            ReminderStatus.SKIPPED
+        }
         _uiState.update { state ->
+            val updatedReminders = state.wellbeing.reminders.map { rem ->
+                val matchesMed = rem.medicationId == match.id ||
+                    rem.medicationName?.equals(match.name, ignoreCase = true) == true
+                if (matchesMed) {
+                    rem.copy(
+                        status = if (rem.recurrence == ReminderRecurrence.DAILY) ReminderStatus.UPCOMING else remStatus,
+                        statusDateIso = today,
+                        pendingSync = true
+                    )
+                } else {
+                    rem
+                }
+            }
             state.copy(
                 wellbeing = state.wellbeing.copy(
-                    medications = state.wellbeing.medications.map { if (it.id == match.id) updated else it }
+                    medications = state.wellbeing.medications.map { if (it.id == match.id) updated else it },
+                    reminders = updatedReminders
                 )
             )
         }
+        persistWellbeingLocally()
         val uid = currentTargetElderlyUid()
         scope.launch {
-            wellbeingGateway?.upsertMedication(uid, updated)
-            wellbeingGateway?.markMedicationTaken(uid, updated.id, today, nowTime)
+            val savedMed = wellbeingGateway?.upsertMedication(uid, updated) == true
+            val savedStatus = wellbeingGateway?.updateMedicationDoseStatus(
+                elderlyUid = uid,
+                medId = updated.id,
+                dateIso = today,
+                status = newStatus,
+                timeLabel = nowTime,
+                source = source
+            ) == true
+            if (savedMed || savedStatus) {
+                _uiState.update { state ->
+                    state.copy(
+                        wellbeing = state.wellbeing.copy(
+                            medications = state.wellbeing.medications.map {
+                                if (it.id == updated.id) it.copy(pendingSync = false) else it
+                            }
+                        )
+                    )
+                }
+                wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+            }
+            _uiState.value.wellbeing.reminders
+                .filter { it.medicationId == match.id || it.medicationName?.equals(match.name, ignoreCase = true) == true }
+                .forEach { rem -> wellbeingGateway?.upsertReminder(uid, rem) }
         }
         return updated
     }
@@ -2128,27 +2404,210 @@ class SaathiViewModel(
         category: String = "routine",
         createdBy: String = "senior"
     ): SaathiReminder {
-        val nowMs = System.currentTimeMillis()
-        val reminder = SaathiReminder(
-            id = "rem-$nowMs",
-            title = title.trim().ifBlank { "Daily Reminder" },
-            category = category.trim().ifBlank { "routine" },
-            timeLabel = timeLabel.trim().ifBlank { "8:00 PM" },
+        val res = createStructuredReminder(
+            title = title,
+            timeLabel = timeLabel,
+            hour24 = 20,
+            minute = 0,
             dateIso = todayIsoDate(),
-            isActive = true,
+            scheduledTriggerMillis = System.currentTimeMillis() + 3_600_000L,
+            category = category,
+            source = RecordSource.MANUAL,
+            createdBy = createdBy
+        )
+        return res.reminder ?: SaathiReminder(
+            id = "rem-${System.currentTimeMillis()}",
+            title = title,
+            category = category,
+            timeLabel = timeLabel,
+            createdAtMillis = System.currentTimeMillis()
+        )
+    }
+
+    fun createStructuredReminder(
+        title: String,
+        timeLabel: String,
+        hour24: Int,
+        minute: Int,
+        dateIso: String,
+        scheduledTriggerMillis: Long,
+        timeZoneId: String = ZoneId.systemDefault().id,
+        category: String = "medication",
+        medicationId: String? = null,
+        medicationName: String? = null,
+        dosage: String? = null,
+        recurrence: ReminderRecurrence = ReminderRecurrence.DAILY,
+        instructions: String = "",
+        source: RecordSource = RecordSource.MANUAL,
+        createdBy: String = "senior"
+    ): ReminderOperationResult {
+        val cleanTitle = title.trim().ifBlank { "Reminder" }
+        val uid = currentTargetElderlyUid()
+        val nowMs = System.currentTimeMillis()
+        val draft = SaathiReminder(
+            id = "rem-$nowMs-${(cleanTitle.hashCode() and 0xFFF)}",
+            elderlyUid = uid,
+            medicationId = medicationId,
+            medicationName = medicationName,
+            dosage = dosage,
+            title = cleanTitle,
+            category = category,
+            timeLabel = timeLabel,
+            hour24 = hour24,
+            minute = minute,
+            dateIso = dateIso,
+            scheduledTriggerMillis = scheduledTriggerMillis,
+            timeZoneId = timeZoneId,
+            recurrence = recurrence,
+            instructions = instructions,
+            source = source,
+            status = ReminderStatus.UPCOMING,
+            notificationScheduled = false,
+            pendingSync = true,
             createdBy = createdBy,
             createdAtMillis = nowMs
         )
+
+        val sig = reminderSignature(draft)
+        val existingDuplicate = _uiState.value.wellbeing.reminders.firstOrNull { existing ->
+            existing.isActive && reminderSignature(existing) == sig
+        }
+        if (existingDuplicate != null) {
+            return ReminderOperationResult(
+                success = false,
+                isDuplicate = true,
+                reminder = existingDuplicate,
+                notificationScheduled = existingDuplicate.notificationScheduled,
+                message = "A reminder for '${existingDuplicate.title}' at ${existingDuplicate.timeLabel} is already scheduled."
+            )
+        }
+
+        val scheduleOutcome = if (reminderScheduler != null) {
+            reminderScheduler.scheduleReminder(draft)
+        } else {
+            ReminderScheduleOutcome(
+                scheduled = appContext == null,
+                exact = false,
+                triggerAtMillis = scheduledTriggerMillis,
+                notificationsPermitted = true
+            )
+        }
+
+        val savedReminder = draft.copy(
+            notificationScheduled = scheduleOutcome.scheduled,
+            scheduledTriggerMillis = if (scheduleOutcome.triggerAtMillis > 0L) scheduleOutcome.triggerAtMillis else scheduledTriggerMillis
+        )
+
         _uiState.update { state ->
             state.copy(
                 wellbeing = state.wellbeing.copy(
-                    reminders = listOf(reminder) + state.wellbeing.reminders
+                    reminders = listOf(savedReminder) + state.wellbeing.reminders
                 )
             )
         }
+        persistWellbeingLocally()
+
+        scope.launch {
+            val cloudOk = wellbeingGateway?.upsertReminder(uid, savedReminder.copy(pendingSync = false)) == true
+            if (cloudOk) {
+                _uiState.update { state ->
+                    state.copy(
+                        wellbeing = state.wellbeing.copy(
+                            reminders = state.wellbeing.reminders.map {
+                                if (it.id == savedReminder.id) it.copy(pendingSync = false) else it
+                            }
+                        )
+                    )
+                }
+                wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+            }
+        }
+
+        val detailMsg = when {
+            !scheduleOutcome.scheduled ->
+                "Saved '${savedReminder.title}' for ${savedReminder.timeLabel}, but local notification could not be scheduled (${scheduleOutcome.errorReason ?: "alarm error"})."
+            !scheduleOutcome.notificationsPermitted ->
+                "Saved '${savedReminder.title}' for ${savedReminder.timeLabel}, but Android notification permission is disabled."
+            else ->
+                "Saved '${savedReminder.title}' for ${savedReminder.timeLabel} and scheduled notification."
+        }
+
+        return ReminderOperationResult(
+            success = scheduleOutcome.scheduled,
+            reminder = savedReminder,
+            notificationScheduled = scheduleOutcome.scheduled,
+            notificationsPermitted = scheduleOutcome.notificationsPermitted,
+            syncedToCloud = isCloudAvailable(),
+            message = detailMsg
+        )
+    }
+
+    fun updateStructuredReminder(
+        reminderIdOrTitle: String,
+        newTitle: String? = null,
+        newTimeLabel: String? = null,
+        newHour24: Int? = null,
+        newMinute: Int? = null,
+        newDateIso: String? = null,
+        newTriggerMillis: Long? = null,
+        newRecurrence: ReminderRecurrence? = null,
+        source: RecordSource = RecordSource.MANUAL
+    ): ReminderOperationResult {
+        val query = reminderIdOrTitle.trim()
+        val match = _uiState.value.wellbeing.reminders.firstOrNull { it.id == query }
+            ?: _uiState.value.wellbeing.reminders.firstOrNull { it.title.equals(query, ignoreCase = true) }
+            ?: _uiState.value.wellbeing.reminders.firstOrNull {
+                it.title.contains(query, ignoreCase = true) ||
+                    (it.medicationName?.contains(query, ignoreCase = true) == true)
+            }
+            ?: return ReminderOperationResult(success = false, message = "No reminder matching '$query' was found.")
+
+        reminderScheduler?.cancelReminder(match.id)
+        val updatedDraft = match.copy(
+            title = newTitle?.trim()?.takeIf { it.isNotBlank() } ?: match.title,
+            timeLabel = newTimeLabel?.trim()?.takeIf { it.isNotBlank() } ?: match.timeLabel,
+            hour24 = newHour24 ?: match.hour24,
+            minute = newMinute ?: match.minute,
+            dateIso = newDateIso ?: match.dateIso,
+            scheduledTriggerMillis = newTriggerMillis ?: match.scheduledTriggerMillis,
+            recurrence = newRecurrence ?: match.recurrence,
+            source = source,
+            pendingSync = true
+        )
+        val scheduleOutcome = reminderScheduler?.scheduleReminder(updatedDraft)
+            ?: ReminderScheduleOutcome(scheduled = appContext == null, exact = false, triggerAtMillis = updatedDraft.scheduledTriggerMillis, notificationsPermitted = true)
+        val updated = updatedDraft.copy(notificationScheduled = scheduleOutcome.scheduled)
+
+        _uiState.update { state ->
+            state.copy(
+                wellbeing = state.wellbeing.copy(
+                    reminders = state.wellbeing.reminders.map { if (it.id == match.id) updated else it }
+                )
+            )
+        }
+        persistWellbeingLocally()
         val uid = currentTargetElderlyUid()
-        scope.launch { wellbeingGateway?.upsertReminder(uid, reminder) }
-        return reminder
+        scope.launch {
+            if (wellbeingGateway?.upsertReminder(uid, updated.copy(pendingSync = false)) == true) {
+                _uiState.update { state ->
+                    state.copy(
+                        wellbeing = state.wellbeing.copy(
+                            reminders = state.wellbeing.reminders.map {
+                                if (it.id == updated.id) it.copy(pendingSync = false) else it
+                            }
+                        )
+                    )
+                }
+                wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+            }
+        }
+        return ReminderOperationResult(
+            success = scheduleOutcome.scheduled,
+            reminder = updated,
+            notificationScheduled = scheduleOutcome.scheduled,
+            notificationsPermitted = scheduleOutcome.notificationsPermitted,
+            message = "Updated '${updated.title}' to ${updated.timeLabel}."
+        )
     }
 
     fun updateOrCancelReminder(
@@ -2160,11 +2619,15 @@ class SaathiViewModel(
         val query = reminderIdOrTitle.trim()
         val match = _uiState.value.wellbeing.reminders.firstOrNull { it.id == query }
             ?: _uiState.value.wellbeing.reminders.firstOrNull { it.title.equals(query, ignoreCase = true) }
-            ?: _uiState.value.wellbeing.reminders.firstOrNull { it.title.contains(query, ignoreCase = true) }
+            ?: _uiState.value.wellbeing.reminders.firstOrNull {
+                it.title.contains(query, ignoreCase = true) ||
+                    (it.medicationName?.contains(query, ignoreCase = true) == true)
+            }
             ?: return null
 
         val uid = currentTargetElderlyUid()
         return if (cancel) {
+            reminderScheduler?.cancelReminder(match.id)
             _uiState.update { state ->
                 state.copy(
                     wellbeing = state.wellbeing.copy(
@@ -2172,26 +2635,30 @@ class SaathiViewModel(
                     )
                 )
             }
-            scope.launch { wellbeingGateway?.deleteReminder(uid, match.id) }
-            match.copy(isActive = false)
-        } else {
-            val updated = match.copy(
-                title = newTitle?.trim()?.takeIf { it.isNotBlank() } ?: match.title,
-                timeLabel = newTimeLabel?.trim()?.takeIf { it.isNotBlank() } ?: match.timeLabel
-            )
-            _uiState.update { state ->
-                state.copy(
-                    wellbeing = state.wellbeing.copy(
-                        reminders = state.wellbeing.reminders.map { if (it.id == match.id) updated else it }
-                    )
-                )
+            pendingDeletedReminderIds = pendingDeletedReminderIds + match.id
+            scope.launch {
+                wellbeingLocalStore?.savePendingDeletedReminderIds(pendingDeletedReminderIds)
+                wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+                if (wellbeingGateway?.deleteReminder(uid, match.id) == true) {
+                    pendingDeletedReminderIds = pendingDeletedReminderIds - match.id
+                    wellbeingLocalStore?.savePendingDeletedReminderIds(pendingDeletedReminderIds)
+                }
             }
-            scope.launch { wellbeingGateway?.upsertReminder(uid, updated) }
-            updated
+            match.copy(status = ReminderStatus.COMPLETED)
+        } else {
+            updateStructuredReminder(
+                reminderIdOrTitle = match.id,
+                newTitle = newTitle,
+                newTimeLabel = newTimeLabel
+            ).reminder
         }
     }
 
-    fun recordMood(moodRaw: String, note: String = ""): WellbeingMoodEntry {
+    fun recordMood(
+        moodRaw: String,
+        note: String = "",
+        source: RecordSource = RecordSource.MANUAL
+    ): WellbeingMoodEntry {
         val nowMs = System.currentTimeMillis()
         val option = MoodOption.fromRaw(moodRaw)
         val entry = WellbeingMoodEntry(
@@ -2200,6 +2667,8 @@ class SaathiViewModel(
             note = note.trim(),
             dateIso = todayIsoDate(),
             timeLabel = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a")),
+            source = source,
+            pendingSync = true,
             timestampMillis = nowMs
         )
         _uiState.update { state ->
@@ -2209,12 +2678,32 @@ class SaathiViewModel(
                 )
             )
         }
+        persistWellbeingLocally()
         val uid = currentTargetElderlyUid()
-        scope.launch { wellbeingGateway?.recordMood(uid, entry) }
+        scope.launch {
+            if (wellbeingGateway?.recordMood(uid, entry) == true) {
+                _uiState.update { state ->
+                    state.copy(
+                        wellbeing = state.wellbeing.copy(
+                            moodHistory = state.wellbeing.moodHistory.map {
+                                if (it.id == entry.id) it.copy(pendingSync = false) else it
+                            }
+                        )
+                    )
+                }
+                wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+            }
+        }
         return entry
     }
 
-    fun recordSleep(qualityRaw: String, hoursSlept: Double = 7.0, note: String = ""): WellbeingSleepEntry {
+    fun recordSleep(
+        qualityRaw: String,
+        hoursSlept: Double = 7.0,
+        wakeUpTimeLabel: String? = null,
+        note: String = "",
+        source: RecordSource = RecordSource.MANUAL
+    ): WellbeingSleepEntry {
         val nowMs = System.currentTimeMillis()
         val quality = SleepQuality.fromRaw(qualityRaw)
         val safeHours = hoursSlept.coerceIn(0.5, 24.0)
@@ -2223,7 +2712,10 @@ class SaathiViewModel(
             dateIso = todayIsoDate(),
             quality = quality.label,
             hoursSlept = safeHours,
+            wakeUpTimeLabel = wakeUpTimeLabel?.trim()?.takeIf { it.isNotBlank() },
             note = note.trim(),
+            source = source,
+            pendingSync = true,
             timestampMillis = nowMs
         )
         _uiState.update { state ->
@@ -2233,19 +2725,80 @@ class SaathiViewModel(
                 )
             )
         }
+        persistWellbeingLocally()
         val uid = currentTargetElderlyUid()
-        scope.launch { wellbeingGateway?.recordSleep(uid, entry) }
+        scope.launch {
+            if (wellbeingGateway?.recordSleep(uid, entry) == true) {
+                _uiState.update { state ->
+                    state.copy(
+                        wellbeing = state.wellbeing.copy(
+                            sleepHistory = state.wellbeing.sleepHistory.map {
+                                if (it.id == entry.id) it.copy(pendingSync = false) else it
+                            }
+                        )
+                    )
+                }
+                wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+            }
+        }
         return entry
     }
 
-    fun incrementWaterIntake(glassesDelta: Int = 1): Int {
+    fun recordActivity(
+        title: String,
+        note: String = "",
+        category: String = "daily_note",
+        source: RecordSource = RecordSource.MANUAL
+    ): WellbeingActivityEntry {
+        val nowMs = System.currentTimeMillis()
+        val entry = WellbeingActivityEntry(
+            id = "act-$nowMs",
+            title = title.trim().ifBlank { "Daily Activity" },
+            note = note.trim(),
+            category = category.trim().ifBlank { "daily_note" },
+            dateIso = todayIsoDate(),
+            timeLabel = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a")),
+            source = source,
+            pendingSync = true,
+            timestampMillis = nowMs
+        )
+        _uiState.update { state ->
+            state.copy(
+                wellbeing = state.wellbeing.copy(
+                    activityLogs = listOf(entry) + state.wellbeing.activityLogs
+                )
+            )
+        }
+        persistWellbeingLocally()
+        val uid = currentTargetElderlyUid()
+        scope.launch {
+            if (wellbeingGateway?.recordActivity(uid, entry) == true) {
+                _uiState.update { state ->
+                    state.copy(
+                        wellbeing = state.wellbeing.copy(
+                            activityLogs = state.wellbeing.activityLogs.map {
+                                if (it.id == entry.id) it.copy(pendingSync = false) else it
+                            }
+                        )
+                    )
+                }
+                wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+            }
+        }
+        return entry
+    }
+
+    fun incrementWaterIntake(glassesDelta: Int = 1): Int =
+        setOrIncrementWaterIntake(totalGlasses = null, deltaGlasses = glassesDelta)
+
+    fun setOrIncrementWaterIntake(totalGlasses: Int? = null, deltaGlasses: Int = 1): Int {
         val today = todayIsoDate()
         var nextWater = 0
         var breathing = 0
         var meditation = 0
         _uiState.update { state ->
             val current = if (state.wellbeing.waterDateIso == today) state.wellbeing.waterGlassesToday else 0
-            nextWater = (current + glassesDelta).coerceIn(0, 20)
+            nextWater = (totalGlasses ?: (current + deltaGlasses)).coerceIn(0, 20)
             breathing = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.breathingMinutesToday else 0
             meditation = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.meditationMinutesToday else 0
             state.copy(
@@ -2255,6 +2808,7 @@ class SaathiViewModel(
                 )
             )
         }
+        persistWellbeingLocally()
         val uid = currentTargetElderlyUid()
         scope.launch {
             wellbeingGateway?.updateDailySummary(uid, today, nextWater, breathing, meditation)
@@ -2262,9 +2816,14 @@ class SaathiViewModel(
         return nextWater
     }
 
-    fun startWellbeingExercise(type: WellbeingExerciseType) {
+    fun startWellbeingExercise(type: WellbeingExerciseType, targetMinutes: Int = 5) {
         _uiState.update { state ->
-            state.copy(wellbeing = state.wellbeing.copy(activeExercise = type))
+            state.copy(
+                wellbeing = state.wellbeing.copy(
+                    activeExercise = type,
+                    activeExerciseTargetMinutes = targetMinutes.coerceIn(1, 60)
+                )
+            )
         }
     }
 
@@ -2295,6 +2854,7 @@ class SaathiViewModel(
                 )
             )
         }
+        persistWellbeingLocally()
         val uid = currentTargetElderlyUid()
         scope.launch {
             wellbeingGateway?.updateDailySummary(uid, today, nextWater, nextBreathing, nextMeditation)
@@ -2330,6 +2890,8 @@ class SaathiViewModel(
                         elderlyGateway = FirebaseElderlyProfileRepository(backendClient),
                         emergencyGateway = FirebaseEmergencyRepository(backendClient),
                         wellbeingGateway = FirebaseWellbeingRepository(backendClient),
+                        wellbeingLocalStore = DataStoreWellbeingStore(appContext),
+                        reminderScheduler = AlarmManagerReminderScheduler(appContext),
                         locationProvider = locationProvider,
                         appContext = appContext,
                         photoCopier = repo::copyPhotoToAppStorage,

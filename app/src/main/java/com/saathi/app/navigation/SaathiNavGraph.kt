@@ -420,7 +420,8 @@ fun SaathiNavGraph(
                         onStopVoice = assistantViewModel::stopConversation,
                         onToggleMute = assistantViewModel::toggleMute,
                         onSendTextFallback = assistantViewModel::sendTextFallbackMessage,
-                        onSaveAgentId = assistantViewModel::saveAgentId,
+                        onSaveConnectionConfig = assistantViewModel::saveConnectionConfig,
+                        onSaveVadSilenceMs = assistantViewModel::saveVadSilenceDuration,
                         onConfirmCall = assistantViewModel::confirmPendingCall,
                         onDismissCall = assistantViewModel::dismissPendingCall,
                         onOpenSos = {
@@ -438,19 +439,37 @@ fun SaathiNavGraph(
                     WellbeingScreen(
                         state = uiState.wellbeing,
                         onMarkMedicationTaken = { medId -> saathiViewModel.markMedicationTaken(medId) },
+                        onSkipMedicationDose = { medId -> saathiViewModel.skipMedicationDose(medId) },
                         onAddMedication = { name, dosage, timeSlot ->
                             saathiViewModel.addMedication(name = name, dosage = dosage, timeSlotLabel = timeSlot)
                         },
-                        onAddReminder = { title, timeLabel ->
-                            saathiViewModel.addReminder(title = title, timeLabel = timeLabel)
+                        onAddReminder = { title, timeLabel, recurrence ->
+                            val parsed = com.saathi.app.wellbeing.ReminderTimeParser.parse(timeLabel)
+                            if (parsed is com.saathi.app.wellbeing.ReminderTimeParseResult.Resolved) {
+                                val res = saathiViewModel.createStructuredReminder(
+                                    title = title,
+                                    timeLabel = parsed.formattedTime,
+                                    hour24 = parsed.hour24,
+                                    minute = parsed.minute,
+                                    dateIso = parsed.dateIso,
+                                    scheduledTriggerMillis = parsed.triggerAtMillis,
+                                    timeZoneId = parsed.timeZoneId,
+                                    category = "medication",
+                                    recurrence = recurrence
+                                )
+                                saathiViewModel.showStatusBanner(res.message)
+                            } else {
+                                saathiViewModel.showStatusBanner("Please include AM or PM (for example: 5:30 PM).")
+                            }
                         },
                         onCancelReminder = { remId ->
                             saathiViewModel.updateOrCancelReminder(reminderIdOrTitle = remId, cancel = true)
                         },
                         onRecordMood = { mood -> saathiViewModel.recordMood(mood) },
                         onRecordSleep = { quality, hrs -> saathiViewModel.recordSleep(quality, hrs) },
+                        onAddActivity = { title -> saathiViewModel.recordActivity(title = title) },
                         onDrinkWater = { saathiViewModel.incrementWaterIntake(1) },
-                        onStartExercise = saathiViewModel::startWellbeingExercise,
+                        onStartExercise = { type -> saathiViewModel.startWellbeingExercise(type, targetMinutes = 5) },
                         onCompleteExercise = saathiViewModel::completeWellbeingExercise,
                         onDismissExercise = saathiViewModel::dismissWellbeingExercise,
                         onBackClick = { navController.popBackStack() }

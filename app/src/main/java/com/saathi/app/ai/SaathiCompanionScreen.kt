@@ -94,7 +94,8 @@ fun SaathiCompanionScreen(
     onStopVoice: () -> Unit,
     onToggleMute: () -> Unit,
     onSendTextFallback: (String) -> Unit,
-    onSaveAgentId: (String) -> Unit,
+    onSaveConnectionConfig: (String) -> Unit,
+    onSaveVadSilenceMs: (Int) -> Unit = {},
     onConfirmCall: () -> Unit,
     onDismissCall: () -> Unit,
     onOpenSos: () -> Unit,
@@ -118,7 +119,10 @@ fun SaathiCompanionScreen(
     }
 
     val handlePrimaryMicClick = {
-        if (state.isSessionActive || state.phase == AssistantPhase.CONNECTING) {
+        if (state.isSessionActive ||
+            state.phase == AssistantPhase.CONNECTING ||
+            state.phase == AssistantPhase.RECONNECTING
+        ) {
             onStopVoice()
         } else if (!state.hasMicPermission) {
             micLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -128,11 +132,14 @@ fun SaathiCompanionScreen(
     }
 
     val statusHeadline = when (state.phase) {
+        AssistantPhase.DISCONNECTED -> stringResource(R.string.companion_state_disconnected)
         AssistantPhase.IDLE -> stringResource(R.string.companion_state_idle)
         AssistantPhase.CONNECTING -> stringResource(R.string.companion_state_connecting)
+        AssistantPhase.RECONNECTING -> stringResource(R.string.companion_state_reconnecting)
         AssistantPhase.LISTENING -> stringResource(R.string.companion_state_listening)
         AssistantPhase.PROCESSING -> stringResource(R.string.companion_state_processing)
-        AssistantPhase.SPEAKING -> stringResource(R.string.companion_state_speaking)
+        AssistantPhase.EXECUTING_TOOL -> stringResource(R.string.companion_state_executing_tool)
+        AssistantPhase.ASSISTANT_SPEAKING -> stringResource(R.string.companion_state_speaking)
         AssistantPhase.ERROR -> stringResource(R.string.companion_state_error)
     }
 
@@ -290,21 +297,24 @@ fun SaathiCompanionScreen(
             Spacer(modifier = Modifier.height(6.dp))
             StatusPill(
                 text = when (state.phase) {
+                    AssistantPhase.DISCONNECTED -> stringResource(R.string.companion_badge_disconnected)
                     AssistantPhase.LISTENING -> stringResource(R.string.companion_badge_listening)
                     AssistantPhase.PROCESSING -> stringResource(R.string.companion_badge_thinking)
-                    AssistantPhase.SPEAKING -> stringResource(R.string.companion_badge_speaking)
+                    AssistantPhase.EXECUTING_TOOL -> stringResource(R.string.companion_badge_executing_tool)
+                    AssistantPhase.ASSISTANT_SPEAKING -> stringResource(R.string.companion_badge_speaking)
                     AssistantPhase.CONNECTING -> stringResource(R.string.companion_badge_connecting)
+                    AssistantPhase.RECONNECTING -> stringResource(R.string.companion_badge_reconnecting)
                     AssistantPhase.ERROR -> stringResource(R.string.companion_badge_offline)
                     AssistantPhase.IDLE -> stringResource(R.string.companion_badge_ready)
                 },
                 backgroundColor = when (state.phase) {
                     AssistantPhase.ERROR -> SoftCoralBg
-                    AssistantPhase.SPEAKING -> SafeGreenBg
+                    AssistantPhase.ASSISTANT_SPEAKING -> SafeGreenBg
                     else -> DeepTealContainer
                 },
                 contentColor = when (state.phase) {
                     AssistantPhase.ERROR -> EmergencyRed
-                    AssistantPhase.SPEAKING -> SafeGreenAccent
+                    AssistantPhase.ASSISTANT_SPEAKING -> SafeGreenAccent
                     else -> DeepTeal
                 },
                 showDot = state.isSessionActive
@@ -313,7 +323,7 @@ fun SaathiCompanionScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             val targetScale = when {
-                state.phase == AssistantPhase.SPEAKING || state.phase == AssistantPhase.LISTENING ->
+                state.phase == AssistantPhase.ASSISTANT_SPEAKING || state.phase == AssistantPhase.LISTENING ->
                     1.0f + (state.audioLevel.coerceIn(0f, 1f) * 0.16f)
                 else -> 1.0f
             }
@@ -336,7 +346,7 @@ fun SaathiCompanionScreen(
                         .background(
                             when (state.phase) {
                                 AssistantPhase.ERROR -> SoftCoralBg
-                                AssistantPhase.SPEAKING -> SafeGreenBg
+                                AssistantPhase.ASSISTANT_SPEAKING -> SafeGreenBg
                                 else -> DeepTealContainer.copy(alpha = 0.7f)
                             }
                         )
@@ -355,14 +365,17 @@ fun SaathiCompanionScreen(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         when (state.phase) {
-                            AssistantPhase.CONNECTING, AssistantPhase.PROCESSING -> {
+                            AssistantPhase.CONNECTING,
+                            AssistantPhase.RECONNECTING,
+                            AssistantPhase.PROCESSING,
+                            AssistantPhase.EXECUTING_TOOL -> {
                                 CircularProgressIndicator(
                                     color = Color.White,
                                     strokeWidth = 3.5.dp,
                                     modifier = Modifier.size(44.dp)
                                 )
                             }
-                            AssistantPhase.SPEAKING -> {
+                            AssistantPhase.ASSISTANT_SPEAKING -> {
                                 Icon(
                                     imageVector = Icons.Rounded.GraphicEq,
                                     contentDescription = statusHeadline,
@@ -570,10 +583,12 @@ fun SaathiCompanionScreen(
     }
 
     if (showSetupDialog) {
-        AgentSetupDialog(
-            currentAgentId = state.configuredAgentId,
-            onSave = { id ->
-                onSaveAgentId(id)
+        ConnectionSetupDialog(
+            currentConfig = state.configuredTokenEndpoint,
+            currentSilenceMs = state.vadSilenceDurationMs,
+            onSave = { endpointOrToken, silenceMs ->
+                onSaveConnectionConfig(endpointOrToken)
+                onSaveVadSilenceMs(silenceMs)
                 showSetupDialog = false
             },
             onDismiss = { showSetupDialog = false }
@@ -582,12 +597,14 @@ fun SaathiCompanionScreen(
 }
 
 @Composable
-private fun AgentSetupDialog(
-    currentAgentId: String,
-    onSave: (String) -> Unit,
+private fun ConnectionSetupDialog(
+    currentConfig: String,
+    currentSilenceMs: Int,
+    onSave: (String, Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var input by remember(currentAgentId) { mutableStateOf(currentAgentId) }
+    var input by remember(currentConfig) { mutableStateOf(currentConfig) }
+    var selectedSilenceMs by remember(currentSilenceMs) { mutableStateOf(currentSilenceMs) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -607,16 +624,45 @@ private fun AgentSetupDialog(
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text("ElevenLabs Agent ID") },
-                    placeholder = { Text("agent_...") },
+                    label = { Text("Gemini API Key / Token / URL") },
+                    placeholder = { Text("AIza... / AQ.... / auth_tokens/... / https://...") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text(
+                    text = "Pause tolerance before Saathi replies:",
+                    style = MaterialTheme.typography.labelLarge.copy(color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val isDefault = selectedSilenceMs < 1800
+                    OutlinedButton(
+                        onClick = { selectedSilenceMs = GeminiVadConfig.DEFAULT_SILENCE_DURATION_MS },
+                        border = BorderStroke(1.5.dp, if (isDefault) DeepTeal else BorderSoft),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "1400 ms",
+                            color = if (isDefault) DeepTeal else TextSecondary,
+                            fontWeight = if (isDefault) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { selectedSilenceMs = GeminiVadConfig.EXTENDED_SILENCE_DURATION_MS },
+                        border = BorderStroke(1.5.dp, if (!isDefault) DeepTeal else BorderSoft),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "2000 ms",
+                            color = if (!isDefault) DeepTeal else TextSecondary,
+                            fontWeight = if (!isDefault) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(input) },
+                onClick = { onSave(input, selectedSilenceMs) },
                 colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
             ) {
                 Text(stringResource(R.string.common_save), color = Color.White)

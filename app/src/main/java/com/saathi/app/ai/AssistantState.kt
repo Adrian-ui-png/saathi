@@ -5,11 +5,14 @@ import com.saathi.app.model.AppLanguage
 import com.saathi.app.model.CloseContact
 
 enum class AssistantPhase {
-    IDLE,
+    DISCONNECTED,
     CONNECTING,
+    IDLE,
     LISTENING,
     PROCESSING,
-    SPEAKING,
+    ASSISTANT_SPEAKING,
+    EXECUTING_TOOL,
+    RECONNECTING,
     ERROR
 }
 
@@ -34,6 +37,22 @@ data class AssistantMessage(
 )
 
 @Immutable
+data class GeminiVadConfig(
+    val disabled: Boolean = false,
+    val startOfSpeechSensitivity: String = "START_SENSITIVITY_LOW",
+    val endOfSpeechSensitivity: String = "END_SENSITIVITY_LOW",
+    val prefixPaddingMs: Int = 200,
+    val silenceDurationMs: Int = DEFAULT_SILENCE_DURATION_MS,
+    val turnResponseTimeoutMs: Long = 10_000L,
+    val toolExecutionTimeoutMs: Long = 8_000L
+) {
+    companion object {
+        const val DEFAULT_SILENCE_DURATION_MS = 1400
+        const val EXTENDED_SILENCE_DURATION_MS = 2000
+    }
+}
+
+@Immutable
 data class AssistantUiState(
     val phase: AssistantPhase = AssistantPhase.IDLE,
     val activeLanguage: AppLanguage = AppLanguage.ENGLISH,
@@ -48,7 +67,8 @@ data class AssistantUiState(
     val errorType: AssistantErrorType = AssistantErrorType.NONE,
     val errorMessage: String? = null,
     val isQuotaExhausted: Boolean = false,
-    val configuredAgentId: String = "",
+    val configuredTokenEndpoint: String = "",
+    val vadSilenceDurationMs: Int = GeminiVadConfig.DEFAULT_SILENCE_DURATION_MS,
     val offerSosShortcut: Boolean = false,
     val pendingCallContact: CloseContact? = null,
     val lastActionFeedback: String? = null

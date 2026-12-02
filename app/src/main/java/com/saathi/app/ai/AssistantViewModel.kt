@@ -7,10 +7,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.saathi.app.model.AppLanguage
+import com.saathi.app.BuildConfig
 import com.saathi.app.model.CloseContact
 import com.saathi.app.state.SaathiViewModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +24,7 @@ import java.time.format.DateTimeFormatter
 class AssistantViewModel(
     private val appContext: Context?,
     private val saathiViewModel: SaathiViewModel,
-    private val elevenLabsService: ElevenLabsService,
+    private val geminiLiveService: GeminiSessionConfigProvider,
     private val conversationManager: SaathiConversationClient,
     customScope: CoroutineScope? = null
 ) : ViewModel() {
@@ -33,7 +35,7 @@ class AssistantViewModel(
     private val _uiState = MutableStateFlow(
         AssistantUiState(
             activeLanguage = saathiViewModel.uiState.value.remoteConfig.preferredLanguage,
-            configuredAgentId = elevenLabsService.resolveEffectiveAgentId("")
+            configuredTokenEndpoint = BuildConfig.GEMINI_TOKEN_ENDPOINT.trim()
         )
     )
     val uiState: StateFlow<AssistantUiState> = _uiState.asStateFlow()
@@ -43,7 +45,11 @@ class AssistantViewModel(
     private var onNavigateToWellbeing: () -> Unit = {}
     private var onNavigateToDigitalGuard: () -> Unit = {}
     private var onNavigateToSos: () -> Unit = {}
-    private var overridesDisabledForAgent: Boolean = false
+
+    private var streamingAssistantMsgId: String? = null
+    private var userEndedManually: Boolean = false
+    private var reconnectAttempts: Int = 0
+    private var connectJob: Job? = null
 
     private val toolHandler = AssistantToolHandler(
         saathiViewModel = saathiViewModel,
@@ -67,10 +73,14 @@ class AssistantViewModel(
         refreshMicPermission()
 
         scope.launch {
-            elevenLabsService.savedAgentIdFlow.collect { savedId ->
-                _uiState.update {
-                    it.copy(configuredAgentId = elevenLabsService.resolveEffectiveAgentId(savedId))
-                }
+            geminiLiveService.savedConfigFlow.collect { endpointOrToken ->
+                _uiState.update { it.copy(configuredTokenEndpoint = endpointOrToken) }
+            }
+        }
+
+        scope.launch {
+            geminiLiveService.vadSilenceDurationFlow.collect { silenceMs ->
+                _uiState.update { it.copy(vadSilenceDurationMs = silenceMs) }
             }
         }
 
@@ -79,9 +89,9 @@ class AssistantViewModel(
                 val newLang = appState.remoteConfig.preferredLanguage
                 val prevLang = _uiState.value.activeLanguage
                 _uiState.update { it.copy(activeLanguage = newLang) }
-                if (prevLang != newLang && _uiState.value.isSessionActive) {
-                    conversationManager.sendContextualUpdate(
-                        "User language setting changed to ${newLang.nativeLabel} (${newLang.code}). Continue responding only in ${newLang.nativeLabel}."
+                if (prevLang != newLang && conversationManager.isConnected()) {
+                    conversationManager.sendTextMessage(
+                        "System language setting changed to ${newLang.nativeLabel} (${newLang.code}). Please continue responding in ${newLang.nativeLabel}."
                     )
                 }
             }
@@ -103,9 +113,9 @@ class AssistantViewModel(
     }
 
     fun refreshMicPermission() {
-        val granted = appContext?.let { ctx ->
+        val ctx = appContext ?: return
+        val granted =
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        } ?: false
         _uiState.update { it.copy(hasMicPermission = granted) }
     }
 
@@ -113,6 +123,7 @@ class AssistantViewModel(
         _uiState.update { state ->
             state.copy(
                 hasMicPermission = granted,
+                phase = if (!granted) AssistantPhase.ERROR else state.phase,
                 errorType = if (!granted) AssistantErrorType.MIC_PERMISSION_DENIED else AssistantErrorType.NONE,
                 errorMessage = if (!granted) {
                     "Microphone permission is needed to talk by voice. You can still type your question below."
@@ -126,33 +137,50 @@ class AssistantViewModel(
         }
     }
 
-    fun saveAgentId(agentId: String) {
-        val clean = agentId.trim()
-        overridesDisabledForAgent = false
+    fun saveConnectionConfig(rawEndpointOrToken: String) {
         scope.launch {
-            elevenLabsService.saveRuntimeAgentId(clean)
-            _uiState.update {
-                it.copy(
-                    configuredAgentId = elevenLabsService.resolveEffectiveAgentId(clean),
-                    errorType = AssistantErrorType.NONE,
-                    errorMessage = null
-                )
+            val saved = geminiLiveService.saveConfiguration(rawEndpointOrToken)
+            saved.onSuccess { clean ->
+                _uiState.update {
+                    it.copy(
+                        configuredTokenEndpoint = clean,
+                        errorType = AssistantErrorType.NONE,
+                        errorMessage = null
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        errorType = AssistantErrorType.AGENT_NOT_CONFIGURED,
+                        errorMessage = err.message ?: "Invalid Gemini Live setup configuration."
+                    )
+                }
             }
         }
     }
 
-    private fun isOverridePolicyError(message: String?): Boolean {
-        val lower = message.orEmpty().lowercase()
-        return "1008" in lower || "override" in lower || "not allowed by config" in lower
+    fun saveVadSilenceDuration(durationMs: Int) {
+        scope.launch {
+            geminiLiveService.saveVadSilenceDuration(durationMs)
+            _uiState.update { it.copy(vadSilenceDurationMs = durationMs.coerceIn(800, 3000)) }
+        }
     }
 
-    fun startVoiceConversation(
-        textOnly: Boolean = false,
-        attemptWithoutOverrides: Boolean = overridesDisabledForAgent
-    ) {
+    fun startVoiceConversation(textOnly: Boolean = false) {
+        val currentPhase = _uiState.value.phase
+        if (currentPhase == AssistantPhase.CONNECTING || currentPhase == AssistantPhase.RECONNECTING) {
+            return
+        }
+        userEndedManually = false
+        reconnectAttempts = 0
+        connectVoiceSession(textOnly = textOnly, isReconnect = false)
+    }
+
+    private fun connectVoiceSession(textOnly: Boolean, isReconnect: Boolean) {
         if (!textOnly) {
             refreshMicPermission()
             if (!_uiState.value.hasMicPermission) {
+                transitionPhase(AssistantPhase.ERROR)
                 _uiState.update {
                     it.copy(
                         phase = AssistantPhase.ERROR,
@@ -169,138 +197,153 @@ class AssistantViewModel(
         val honorific = appState.remoteConfig.honorificName
             .ifBlank { appState.elderlyProfile.honorificName }
             .ifBlank { "Friend" }
+        val contactCount = appState.closeContacts.size
 
-        scope.launch {
+        connectJob?.cancel()
+        connectJob = scope.launch {
+            val targetPhase = if (isReconnect) AssistantPhase.RECONNECTING else AssistantPhase.CONNECTING
+            transitionPhase(targetPhase)
             _uiState.update {
                 it.copy(
-                    phase = AssistantPhase.CONNECTING,
+                    phase = targetPhase,
                     isTextOnlyMode = textOnly,
                     errorType = AssistantErrorType.NONE,
-                    errorMessage = null,
+                    errorMessage = if (isReconnect) "Reconnecting to Saathi..." else null,
                     isQuotaExhausted = false,
                     liveUserTranscript = ""
                 )
             }
 
             when (
-                val credResult = elevenLabsService.prepareSessionCredentials(
-                    runtimeAgentId = _uiState.value.configuredAgentId,
+                val tokenResult = geminiLiveService.fetchSessionConfig(
                     language = language,
-                    honorificName = honorific,
-                    allowOverrides = !attemptWithoutOverrides
+                    userName = honorific,
+                    contactCount = contactCount
                 )
             ) {
-                is ElevenLabsCredentialResult.Failure -> {
+                is GeminiTokenFetchResult.Error -> {
+                    transitionPhase(AssistantPhase.ERROR)
                     _uiState.update {
                         it.copy(
                             phase = AssistantPhase.ERROR,
                             isSessionActive = false,
-                            errorType = credResult.errorType,
-                            errorMessage = credResult.message,
-                            isQuotaExhausted = credResult.errorType == AssistantErrorType.QUOTA_EXHAUSTED
+                            errorType = tokenResult.type,
+                            errorMessage = tokenResult.message,
+                            isQuotaExhausted = tokenResult.type == AssistantErrorType.QUOTA_EXHAUSTED
                         )
                     }
                 }
-                is ElevenLabsCredentialResult.Success -> {
+
+                is GeminiTokenFetchResult.Success -> {
                     conversationManager.startSession(
-                        credentials = credResult.credentials,
-                        userId = appState.currentUser?.uid ?: appState.remoteConfig.elderlyId,
-                        textOnly = textOnly,
-                        clientTools = toolHandler.buildClientTools(),
+                        config = tokenResult.config,
+                        toolHandler = toolHandler,
                         listener = object : ConversationListener {
-                            override fun onConnected(conversationId: String) {
+                            override fun onConnected() {
+                                reconnectAttempts = 0
+                                streamingAssistantMsgId = null
+                                val connectedPhase = if (textOnly) AssistantPhase.IDLE else AssistantPhase.LISTENING
+                                transitionPhase(connectedPhase)
                                 _uiState.update {
                                     it.copy(
                                         isSessionActive = true,
-                                        conversationId = conversationId,
-                                        phase = if (textOnly) AssistantPhase.IDLE else AssistantPhase.LISTENING,
+                                        phase = connectedPhase,
                                         errorType = AssistantErrorType.NONE,
                                         errorMessage = null
-                                    )
-                                }
-                                if (attemptWithoutOverrides) {
-                                    conversationManager.sendContextualUpdate(
-                                        "User name: $honorific. Preferred language: ${language.nativeLabel} (${language.code})."
                                     )
                                 }
                             }
 
                             override fun onPhaseChanged(phase: AssistantPhase) {
                                 _uiState.update { state ->
-                                    if (!state.isSessionActive && phase == AssistantPhase.IDLE && state.errorType != AssistantErrorType.NONE) {
+                                    if (!state.isSessionActive &&
+                                        (phase == AssistantPhase.IDLE || phase == AssistantPhase.DISCONNECTED) &&
+                                        state.errorType != AssistantErrorType.NONE
+                                    ) {
                                         state
                                     } else {
+                                        transitionPhase(phase)
                                         state.copy(phase = phase)
                                     }
                                 }
                             }
 
-                            override fun onTentativeUserTranscript(text: String) {
-                                _uiState.update { it.copy(liveUserTranscript = text) }
-                            }
-
-                            override fun onUserTranscript(text: String) {
-                                appendMessage(isUser = true, text = text)
-                                _uiState.update { it.copy(liveUserTranscript = "") }
-                            }
-
-                            override fun onAgentResponse(text: String) {
-                                appendMessage(isUser = false, text = text)
-                            }
-
-                            override fun onInterruption() {
-                                _uiState.update {
-                                    it.copy(
-                                        phase = AssistantPhase.LISTENING,
-                                        liveUserTranscript = ""
-                                    )
+                            override fun onMessageReceived(isUser: Boolean, text: String, isPartial: Boolean) {
+                                if (isUser) {
+                                    if (isPartial) {
+                                        _uiState.update { it.copy(liveUserTranscript = text) }
+                                    } else {
+                                        appendMessage(isUser = true, text = text)
+                                        _uiState.update { it.copy(liveUserTranscript = "") }
+                                    }
+                                } else {
+                                    upsertAssistantMessage(text = text, isFinal = !isPartial)
                                 }
-                            }
-
-                            override fun onMutedChanged(muted: Boolean) {
-                                _uiState.update { it.copy(isMuted = muted) }
                             }
 
                             override fun onAudioLevelChanged(level: Float) {
                                 _uiState.update { it.copy(audioLevel = level) }
                             }
 
-                            override fun onError(errorType: AssistantErrorType, message: String) {
-                                if (!attemptWithoutOverrides && isOverridePolicyError(message)) {
-                                    overridesDisabledForAgent = true
-                                    startVoiceConversation(
-                                        textOnly = textOnly,
-                                        attemptWithoutOverrides = true
-                                    )
-                                    return
-                                }
+                            override fun onError(type: AssistantErrorType, message: String) {
+                                transitionPhase(AssistantPhase.ERROR)
                                 _uiState.update {
                                     it.copy(
                                         phase = AssistantPhase.ERROR,
                                         isSessionActive = false,
                                         audioLevel = 0f,
-                                        errorType = errorType,
+                                        errorType = type,
                                         errorMessage = message,
-                                        isQuotaExhausted = errorType == AssistantErrorType.QUOTA_EXHAUSTED
+                                        isQuotaExhausted = type == AssistantErrorType.QUOTA_EXHAUSTED
                                     )
                                 }
                             }
 
-                            override fun onDisconnected(reason: String?) {
-                                if (!attemptWithoutOverrides && isOverridePolicyError(reason)) {
-                                    overridesDisabledForAgent = true
-                                    startVoiceConversation(
-                                        textOnly = textOnly,
-                                        attemptWithoutOverrides = true
-                                    )
+                            override fun onDisconnected(wasUnexpected: Boolean, reason: String?) {
+                                streamingAssistantMsgId = null
+                                val canReconnect = wasUnexpected &&
+                                    !userEndedManually &&
+                                    reconnectAttempts < 2 &&
+                                    _uiState.value.errorType != AssistantErrorType.MIC_PERMISSION_DENIED &&
+                                    _uiState.value.errorType != AssistantErrorType.QUOTA_EXHAUSTED &&
+                                    _uiState.value.errorType != AssistantErrorType.AUTH_FAILED &&
+                                    !GeminiLiveService.isEphemeralTokenFormat(_uiState.value.configuredTokenEndpoint)
+
+                                if (canReconnect) {
+                                    reconnectAttempts++
+                                    SaathiLiveDiagnostics.logEvent("RECOVERY_RETRY", "attempt=$reconnectAttempts")
+                                    transitionPhase(AssistantPhase.RECONNECTING)
+                                    _uiState.update {
+                                        it.copy(
+                                            isSessionActive = false,
+                                            audioLevel = 0f,
+                                            liveUserTranscript = "",
+                                            phase = AssistantPhase.RECONNECTING,
+                                            errorType = AssistantErrorType.NONE,
+                                            errorMessage = "Connection dropped. Reconnecting to Saathi..."
+                                        )
+                                    }
+                                    scope.launch {
+                                        delay(1200L)
+                                        if (!userEndedManually) {
+                                            connectVoiceSession(textOnly = textOnly, isReconnect = true)
+                                        }
+                                    }
                                     return
                                 }
+
+                                val nextPhase = when {
+                                    _uiState.value.errorType != AssistantErrorType.NONE -> AssistantPhase.ERROR
+                                    userEndedManually -> AssistantPhase.IDLE
+                                    else -> AssistantPhase.DISCONNECTED
+                                }
+                                transitionPhase(nextPhase)
                                 _uiState.update { state ->
                                     state.copy(
                                         isSessionActive = false,
                                         audioLevel = 0f,
                                         liveUserTranscript = "",
-                                        phase = if (state.errorType == AssistantErrorType.NONE) AssistantPhase.IDLE else AssistantPhase.ERROR
+                                        phase = nextPhase
                                     )
                                 }
                             }
@@ -312,8 +355,12 @@ class AssistantViewModel(
     }
 
     fun stopConversation() {
+        userEndedManually = true
+        connectJob?.cancel()
+        streamingAssistantMsgId = null
+        transitionPhase(AssistantPhase.IDLE)
         scope.launch {
-            conversationManager.endSession()
+            conversationManager.stopSession()
             _uiState.update {
                 it.copy(
                     isSessionActive = false,
@@ -329,7 +376,8 @@ class AssistantViewModel(
     fun toggleMute() {
         if (!_uiState.value.isSessionActive || _uiState.value.isTextOnlyMode) return
         scope.launch {
-            conversationManager.toggleMute()
+            val muted = conversationManager.toggleMute()
+            _uiState.update { it.copy(isMuted = muted) }
         }
     }
 
@@ -339,13 +387,15 @@ class AssistantViewModel(
 
         appendMessage(isUser = true, text = text)
 
-        if (conversationManager.isConnected.value) {
+        if (conversationManager.isConnected()) {
+            transitionPhase(AssistantPhase.PROCESSING)
             _uiState.update { it.copy(phase = AssistantPhase.PROCESSING) }
-            conversationManager.sendUserMessage(text)
+            scope.launch {
+                conversationManager.sendTextMessage(text)
+            }
             return
         }
 
-        // Offline / quota-exhausted / unconfigured fallback using real Saathi tools
         val reply = toolHandler.handleOfflineOrFallbackMessage(text, _uiState.value.activeLanguage)
         appendMessage(isUser = false, text = reply)
     }
@@ -373,6 +423,45 @@ class AssistantViewModel(
         _uiState.update { it.copy(offerSosShortcut = false) }
     }
 
+    private fun transitionPhase(next: AssistantPhase) {
+        val current = _uiState.value.phase
+        if (current != next) {
+            SaathiLiveDiagnostics.logEvent("STATE", "$current -> $next")
+        }
+    }
+
+    private fun upsertAssistantMessage(text: String, isFinal: Boolean) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val timestamp = LocalTime.now().format(timeFormatter)
+        val activeId = streamingAssistantMsgId
+
+        _uiState.update { state ->
+            val currentList = state.messages
+            if (activeId != null) {
+                val idx = currentList.indexOfLast { it.id == activeId }
+                if (idx >= 0) {
+                    val updated = currentList.toMutableList()
+                    updated[idx] = updated[idx].copy(text = clean, timestampLabel = timestamp)
+                    return@update state.copy(messages = updated)
+                }
+            }
+            val newId = "msg-${System.nanoTime()}"
+            streamingAssistantMsgId = if (isFinal) null else newId
+            val msg = AssistantMessage(
+                id = newId,
+                isUser = false,
+                text = clean,
+                timestampLabel = timestamp
+            )
+            state.copy(messages = (currentList + msg).takeLast(40))
+        }
+
+        if (isFinal) {
+            streamingAssistantMsgId = null
+        }
+    }
+
     private fun appendMessage(isUser: Boolean, text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
@@ -395,7 +484,9 @@ class AssistantViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        scope.launch { conversationManager.endSession() }
+        userEndedManually = true
+        connectJob?.cancel()
+        scope.launch { conversationManager.stopSession() }
     }
 
     companion object {
@@ -406,12 +497,12 @@ class AssistantViewModel(
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 val appContext = context.applicationContext
-                val service = ElevenLabsService(appContext)
-                val manager = ElevenLabsConversationManager(appContext, service)
+                val service = GeminiLiveService(appContext)
+                val manager = GeminiLiveConversationManager(appContext)
                 return AssistantViewModel(
                     appContext = appContext,
                     saathiViewModel = saathiViewModel,
-                    elevenLabsService = service,
+                    geminiLiveService = service,
                     conversationManager = manager
                 ) as T
             }

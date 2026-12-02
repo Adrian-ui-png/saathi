@@ -33,8 +33,10 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.LocalDrink
 import androidx.compose.material.icons.rounded.Medication
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material3.AlertDialog
@@ -87,16 +89,25 @@ import com.saathi.app.ui.theme.WarmAmberBg
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 
+@Composable
+private fun sourceDisplayLabel(source: RecordSource): String = when (source) {
+    RecordSource.AI_COMPANION -> stringResource(R.string.wellbeing_source_saathi)
+    RecordSource.MANUAL -> stringResource(R.string.wellbeing_source_manual)
+    RecordSource.FAMILY -> stringResource(R.string.wellbeing_source_family)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WellbeingScreen(
     state: WellbeingState,
     onMarkMedicationTaken: (String) -> Unit,
+    onSkipMedicationDose: (String) -> Unit = {},
     onAddMedication: (name: String, dosage: String, timeSlot: String) -> Unit,
-    onAddReminder: (title: String, timeLabel: String) -> Unit,
+    onAddReminder: (title: String, timeLabel: String, recurrence: ReminderRecurrence) -> Unit,
     onCancelReminder: (String) -> Unit,
     onRecordMood: (String) -> Unit,
     onRecordSleep: (String, Double) -> Unit,
+    onAddActivity: (String) -> Unit = {},
     onDrinkWater: () -> Unit,
     onStartExercise: (WellbeingExerciseType) -> Unit,
     onCompleteExercise: (WellbeingExerciseType, Int) -> Unit,
@@ -111,6 +122,7 @@ fun WellbeingScreen(
 
     var showAddMedDialog by remember { mutableStateOf(false) }
     var showAddReminderDialog by remember { mutableStateOf(false) }
+    var showAddNoteDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -189,54 +201,107 @@ fun WellbeingScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 state.medications.forEach { med ->
-                    val taken = med.isTakenOn(todayIso)
+                    val statusToday = med.statusOn(todayIso)
+                    val taken = statusToday == MedicationDoseStatus.TAKEN
+                    val skipped = statusToday == MedicationDoseStatus.SKIPPED
                     Surface(
-                        onClick = { if (!taken) onMarkMedicationTaken(med.id) },
                         shape = RoundedCornerShape(16.dp),
-                        color = if (taken) SafeGreenBg else CreamBackground,
+                        color = when {
+                            taken -> SafeGreenBg
+                            skipped -> WarmAmberBg.copy(alpha = 0.65f)
+                            else -> CreamBackground
+                        },
                         border = BorderStroke(
                             1.dp,
-                            if (taken) SafeGreenAccent.copy(alpha = 0.35f) else BorderSoft
+                            when {
+                                taken -> SafeGreenAccent.copy(alpha = 0.35f)
+                                skipped -> WarmAmberAccent.copy(alpha = 0.35f)
+                                else -> BorderSoft
+                            }
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = med.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        color = TextPrimary,
-                                        fontWeight = FontWeight.Bold
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = med.name,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            color = TextPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     )
-                                )
-                                Text(
-                                    text = "${med.dosage} • ${med.timeSlotLabel} • ${med.instructions}",
-                                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
-                                )
+                                    Text(
+                                        text = "${med.dosage} • ${med.timeSlotLabel}" +
+                                            if (med.instructions.isNotBlank()) " • ${med.instructions}" else "",
+                                        style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                                    )
+                                    if (med.lastStatusDate == todayIso) {
+                                        Text(
+                                            text = sourceDisplayLabel(med.source),
+                                            style = MaterialTheme.typography.labelSmall.copy(color = DeepTeal)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                when {
+                                    taken -> StatusPill(
+                                        text = med.takenAtLabel ?: stringResource(R.string.wellbeing_taken),
+                                        backgroundColor = SafeGreenAccent,
+                                        contentColor = Color.White,
+                                        showDot = false
+                                    )
+                                    skipped -> StatusPill(
+                                        text = stringResource(R.string.wellbeing_skipped),
+                                        backgroundColor = WarmAmberAccent,
+                                        contentColor = Color.White,
+                                        showDot = false
+                                    )
+                                    else -> StatusPill(
+                                        text = statusToday.displayLabel,
+                                        backgroundColor = DeepTealContainer,
+                                        contentColor = DeepTeal,
+                                        showDot = false
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            if (taken) {
-                                StatusPill(
-                                    text = med.takenAtLabel ?: stringResource(R.string.wellbeing_taken),
-                                    backgroundColor = SafeGreenAccent,
-                                    contentColor = Color.White,
-                                    showDot = false
-                                )
-                            } else {
-                                StatusPill(
-                                    text = stringResource(R.string.wellbeing_mark_taken),
-                                    backgroundColor = DeepTealContainer,
-                                    contentColor = DeepTeal,
-                                    showDot = false
-                                )
+                            if (!taken) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = { onMarkMedicationTaken(med.id) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.wellbeing_mark_taken),
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    if (!skipped) {
+                                        OutlinedButton(
+                                            onClick = { onSkipMedicationDose(med.id) },
+                                            shape = CircleShape
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.wellbeing_skip_btn),
+                                                color = TextSecondary
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -394,7 +459,7 @@ fun WellbeingScreen(
                 val latestMood = state.moodHistory.firstOrNull()
                 if (latestMood != null) {
                     Text(
-                        text = "${latestMood.mood} • ${latestMood.timeLabel}",
+                        text = "${latestMood.mood} • ${latestMood.timeLabel} • ${sourceDisplayLabel(latestMood.source)}",
                         style = MaterialTheme.typography.bodyMedium.copy(
                             color = DeepTeal,
                             fontWeight = FontWeight.SemiBold
@@ -446,8 +511,9 @@ fun WellbeingScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 val latestSleep = state.sleepHistory.firstOrNull()
                 if (latestSleep != null) {
+                    val wakeText = latestSleep.wakeUpTimeLabel?.let { " • Woke at $it" }.orEmpty()
                     Text(
-                        text = "${latestSleep.quality} (${latestSleep.hoursSlept} hrs) • ${latestSleep.dateIso}",
+                        text = "${latestSleep.quality} (${latestSleep.hoursSlept} hrs)$wakeText • ${sourceDisplayLabel(latestSleep.source)}",
                         style = MaterialTheme.typography.bodyMedium.copy(
                             color = DeepTeal,
                             fontWeight = FontWeight.SemiBold
@@ -475,7 +541,7 @@ fun WellbeingScreen(
                 }
             }
 
-            // 5. Reminders
+            // 5. Scheduled Reminders (Medications, Activities & Appointments)
             SaathiSurfaceCard(
                 containerColor = CardWhite,
                 contentPadding = PaddingValues(18.dp),
@@ -529,11 +595,14 @@ fun WellbeingScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
                                     Text(
                                         text = reminder.title,
                                         style = MaterialTheme.typography.titleSmall.copy(
@@ -541,10 +610,45 @@ fun WellbeingScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                     )
+                                    val medMeta = buildString {
+                                        append(reminder.timeLabel)
+                                        append(" • ")
+                                        append(reminder.recurrence.displayLabel)
+                                        if (!reminder.dosage.isNullOrBlank()) {
+                                            append(" • ${reminder.dosage}")
+                                        }
+                                    }
                                     Text(
-                                        text = reminder.timeLabel,
+                                        text = medMeta,
                                         style = MaterialTheme.typography.bodySmall.copy(color = WarmAmberAccent)
                                     )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = sourceDisplayLabel(reminder.source),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = DeepTeal,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        )
+                                        if (reminder.notificationScheduled) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.NotificationsActive,
+                                                    contentDescription = null,
+                                                    tint = SafeGreenAccent,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(3.dp))
+                                                Text(
+                                                    text = stringResource(R.string.wellbeing_notif_on),
+                                                    style = MaterialTheme.typography.labelSmall.copy(color = SafeGreenAccent)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                                 IconButton(onClick = { onCancelReminder(reminder.id) }) {
                                     Icon(
@@ -558,15 +662,84 @@ fun WellbeingScreen(
                     }
                 }
             }
+
+            // 6. Daily Health & Activity Notes
+            SaathiSurfaceCard(
+                containerColor = CardWhite,
+                contentPadding = PaddingValues(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.EditNote,
+                            contentDescription = null,
+                            tint = DeepTeal,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.wellbeing_activity_title),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
+                    IconButton(onClick = { showAddNoteDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.wellbeing_add_note),
+                            tint = DeepTeal
+                        )
+                    }
+                }
+                if (state.activityLogs.isEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.wellbeing_no_notes),
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    state.activityLogs.take(10).forEach { entry ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = SoftMint.copy(alpha = 0.55f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = entry.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                                Text(
+                                    text = "${entry.dateIso} • ${entry.timeLabel} • ${sourceDisplayLabel(entry.source)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(color = DeepTeal)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
 
-    // Guided Breathing / Meditation Dialog
     val activeExercise = state.activeExercise
     if (activeExercise != null) {
         GuidedExerciseDialog(
             type = activeExercise,
+            targetMinutes = state.activeExerciseTargetMinutes,
             onComplete = { mins -> onCompleteExercise(activeExercise, mins) },
             onDismiss = onDismissExercise
         )
@@ -584,11 +757,21 @@ fun WellbeingScreen(
 
     if (showAddReminderDialog) {
         AddReminderDialog(
-            onSave = { title, timeLabel ->
-                onAddReminder(title, timeLabel)
+            onSave = { title, timeLabel, recurrence ->
+                onAddReminder(title, timeLabel, recurrence)
                 showAddReminderDialog = false
             },
             onDismiss = { showAddReminderDialog = false }
+        )
+    }
+
+    if (showAddNoteDialog) {
+        AddActivityNoteDialog(
+            onSave = { title ->
+                onAddActivity(title)
+                showAddNoteDialog = false
+            },
+            onDismiss = { showAddNoteDialog = false }
         )
     }
 }
@@ -596,13 +779,15 @@ fun WellbeingScreen(
 @Composable
 private fun GuidedExerciseDialog(
     type: WellbeingExerciseType,
+    targetMinutes: Int,
     onComplete: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     var inhalePhase by remember { mutableStateOf(true) }
     var elapsedSeconds by remember { mutableIntStateOf(0) }
+    val targetTotalSeconds = (targetMinutes.coerceIn(1, 30) * 60)
 
-    LaunchedEffect(type) {
+    LaunchedEffect(type, targetMinutes) {
         while (true) {
             delay(1_000L)
             elapsedSeconds++
@@ -671,8 +856,10 @@ private fun GuidedExerciseDialog(
                         fontWeight = FontWeight.Bold
                     )
                 )
+                val remaining = (targetTotalSeconds - elapsedSeconds).coerceAtLeast(0)
                 Text(
-                    text = "${elapsedSeconds / 60}:${(elapsedSeconds % 60).toString().padStart(2, '0')}",
+                    text = "${elapsedSeconds / 60}:${(elapsedSeconds % 60).toString().padStart(2, '0')} / $targetMinutes:00" +
+                        if (remaining == 0) " • Goal Reached!" else "",
                     style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary)
                 )
             }
@@ -764,11 +951,12 @@ private fun AddMedicationDialog(
 
 @Composable
 private fun AddReminderDialog(
-    onSave: (String, String) -> Unit,
+    onSave: (String, String, ReminderRecurrence) -> Unit,
     onDismiss: () -> Unit
 ) {
     var title by remember { mutableStateOf("") }
-    var timeLabel by remember { mutableStateOf("8:00 PM") }
+    var timeLabel by remember { mutableStateOf("5:30 PM") }
+    var recurrence by remember { mutableStateOf(ReminderRecurrence.DAILY) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -786,15 +974,64 @@ private fun AddReminderDialog(
                 OutlinedTextField(
                     value = timeLabel,
                     onValueChange = { timeLabel = it },
-                    label = { Text("Time (e.g. 8:00 PM)") },
+                    label = { Text("Time with AM/PM (e.g. 5:30 PM)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReminderRecurrence.entries.forEach { rec ->
+                        FilterChip(
+                            selected = recurrence == rec,
+                            onClick = { recurrence = rec },
+                            label = { Text(rec.displayLabel) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DeepTealContainer,
+                                selectedLabelColor = DeepTeal
+                            )
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { if (title.trim().length >= 2) onSave(title, timeLabel) },
+                onClick = { if (title.trim().length >= 2) onSave(title, timeLabel, recurrence) },
+                enabled = title.trim().length >= 2,
+                colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+            ) {
+                Text(stringResource(R.string.common_save), color = Color.White)
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) {
+                Text(stringResource(R.string.common_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun AddActivityNoteDialog(
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        title = { Text(stringResource(R.string.wellbeing_add_note), fontWeight = FontWeight.Bold) },
+        text = {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Note (e.g. Morning walk / Visited daughter)") },
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (title.trim().length >= 2) onSave(title) },
                 enabled = title.trim().length >= 2,
                 colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
             ) {

@@ -289,15 +289,21 @@
     <!-- Saathi Companion (ElevenLabs AI Voice Assistant) -->
     <string name="companion_title">സാഥി കൂട്ടുകാരൻ</string>
     <string name="companion_state_idle">നമസ്കാരം! ഇന്ന് ഞാൻ നിങ്ങളെ എങ്ങനെ സഹായിക്കാം?</string>
+    <string name="companion_state_disconnected">വോയ്‌സ് സെഷൻ അവസാനിച്ചു.</string>
     <string name="companion_state_connecting">സാഥിയുമായി ബന്ധിപ്പിക്കുന്നു…</string>
+    <string name="companion_state_reconnecting">വീണ്ടും ബന്ധിപ്പിക്കുന്നു…</string>
     <string name="companion_state_listening">ഞാൻ കേൾക്കുകയാണ്...</string>
     <string name="companion_state_processing">ഞാൻ അത് പരിശോധിക്കട്ടെ.</string>
+    <string name="companion_state_executing_tool">വിവരങ്ങൾ സുരക്ഷിതമായി സേവ് ചെയ്യുന്നു…</string>
     <string name="companion_state_speaking">സാഥി മറുപടി പറയുന്നു...</string>
     <string name="companion_state_error">കണക്ഷൻ പ്രശ്നം. ദയവായി വീണ്ടും ശ്രമിക്കുക.</string>
     <string name="companion_badge_ready">തയ്യാർ</string>
+    <string name="companion_badge_disconnected">വിച്ഛേദിച്ചു</string>
     <string name="companion_badge_connecting">ബന്ധിപ്പിക്കുന്നു</string>
+    <string name="companion_badge_reconnecting">വീണ്ടും ശ്രമിക്കുന്നു</string>
     <string name="companion_badge_listening">കേൾക്കുന്നു</string>
     <string name="companion_badge_thinking">പരിശോധിക്കുന്നു</string>
+    <string name="companion_badge_executing_tool">സേവ് ചെയ്യുന്നു</string>
     <string name="companion_badge_speaking">സംസാരിക്കുന്നു</string>
     <string name="companion_badge_offline">ശ്രദ്ധിക്കുക</string>
     <string name="companion_start_talking">സംസാരിക്കുക</string>
@@ -306,8 +312,8 @@
     <string name="companion_unmute">അൺമ്യൂട്ട്</string>
     <string name="companion_type_placeholder">ആവശ്യമെങ്കിൽ ഇവിടെ ടൈപ്പ് ചെയ്യാം…</string>
     <string name="companion_send">അയക്കുക</string>
-    <string name="companion_setup_title">ElevenLabs ഏജന്റ് സജ്ജീകരണം</string>
-    <string name="companion_setup_hint">നിങ്ങളുടെ ElevenLabs Agent ID നൽകുക. ഓഫ്‌ലൈൻ ടെക്സ്റ്റ് മോഡ് എപ്പോൾ വേണമെങ്കിലും പ്രവർത്തിക്കും.</string>
+    <string name="companion_setup_title">Gemini Live സജ്ജീകരണം</string>
+    <string name="companion_setup_hint">പ്രോട്ടോടൈപ്പ് ടെസ്റ്റിംഗിനായി Gemini API കീ (AIza...), താൽക്കാലിക auth_tokens/... ടോക്കൺ, അല്ലെങ്കിൽ https:// ടോക്കൺ URL നൽകുക. ഇത് ഈ ഫോണിൽ മാത്രമേ സേവ് ചെയ്യൂ.</string>
     <string name="companion_sos_prompt">അടിയന്തര സഹായം വേണോ? SOS തുറക്കാൻ ടാപ്പ് ചെയ്യുക</string>
     <string name="companion_confirm_call_prompt">%1$s (%2$s)-നെ ഇപ്പോൾ വിളിക്കണോ?</string>
     <string name="companion_call_now">ഇപ്പോൾ വിളിക്കുക</string>
@@ -334,4 +340,14 @@
     <string name="wellbeing_reminders_title">ഓർമ്മപ്പെടുത്തലുകൾ</string>
     <string name="wellbeing_add_reminder">ഓർമ്മപ്പെടുത്തൽ ചേർക്കുക</string>
     <string name="wellbeing_no_reminders">ഇതുവരെ ഓർമ്മപ്പെടുത്തലുകളൊന്നുമില്ല.</string>
+    <string name="wellbeing_skipped">ഒഴിവാക്കി</string>
+    <string name="wellbeing_skip_btn">ഒഴിവാക്കുക</string>
+    <string name="wellbeing_activity_title">ദൈനംദിന കുറിപ്പുകൾ</string>
+    <string name="wellbeing_add_note">കുറിപ്പ് ചേർക്കുക</string>
+    <string name="wellbeing_no_notes">ഇതുവരെ കുറിപ്പുകളൊന്നുമില്ല. സാഥിയോട് പറയുകയോ + ടാപ്പ് ചെയ്യുകയോ ചെയ്യാം.</string>
+    <string name="wellbeing_source_saathi">സാഥി ചേർത്തത്</string>
+    <string name="wellbeing_source_manual">സ്വയം ചേർത്തത്</string>
+    <string name="wellbeing_source_family">കുടുംബം അപ്‌ഡേറ്റ് ചെയ്തത്</string>
+    <string name="wellbeing_notif_on">അലർട്ട് സജ്ജം</string>
+    <string name="wellbeing_notif_off">അലർട്ട് ഇല്ല</string>
 </resources>

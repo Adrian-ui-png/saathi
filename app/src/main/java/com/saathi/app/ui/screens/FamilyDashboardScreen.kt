@@ -1019,6 +1019,93 @@ private fun FamilyHistoryTabContent(state: SaathiUiState) {
                 }
             }
         }
+
+        // Synced Medication & Wellbeing Summary (no private conversation transcripts exposed)
+        val todayIso = remember { java.time.LocalDate.now().toString() }
+        val wb = state.wellbeing
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.wellbeing_medications),
+            style = MaterialTheme.typography.titleLarge.copy(
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        )
+        wb.medications.forEach { med ->
+            val st = med.statusOn(todayIso)
+            val isTaken = st == com.saathi.app.wellbeing.MedicationDoseStatus.TAKEN
+            val isSkipped = st == com.saathi.app.wellbeing.MedicationDoseStatus.SKIPPED
+            SaathiSurfaceCard(
+                contentPadding = PaddingValues(14.dp),
+                cornerRadius = 20.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = med.name,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                        Text(
+                            text = "${med.dosage} • ${med.timeSlotLabel}",
+                            style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                        )
+                    }
+                    StatusPill(
+                        text = if (isTaken) (med.takenAtLabel ?: st.displayLabel) else st.displayLabel,
+                        backgroundColor = when {
+                            isTaken -> SafeGreenBg
+                            isSkipped -> WarmAmberBg
+                            else -> DeepTealContainer
+                        },
+                        contentColor = when {
+                            isTaken -> SafeGreenAccent
+                            isSkipped -> WarmAmberAccent
+                            else -> DeepTeal
+                        }
+                    )
+                }
+            }
+        }
+
+        val water = if (wb.waterDateIso == todayIso) wb.waterGlassesToday else 0
+        val latestMood = wb.moodHistory.firstOrNull()
+        SaathiSurfaceCard(
+            contentPadding = PaddingValues(14.dp),
+            cornerRadius = 20.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.wellbeing_title),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Text(
+                    text = "${stringResource(R.string.wellbeing_water_title)}: $water / ${wb.waterGoalGlasses}",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                )
+                if (latestMood != null) {
+                    Text(
+                        text = "${stringResource(R.string.wellbeing_mood_title)}: ${latestMood.mood} (${latestMood.timeLabel})",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                    )
+                }
+                Text(
+                    text = "${stringResource(R.string.wellbeing_reminders_title)}: ${wb.reminders.count { it.isActive }} active",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                )
+            }
+        }
     }
 }
 
