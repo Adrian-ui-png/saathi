@@ -24,13 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,16 +67,14 @@ import com.saathi.app.ui.theme.TextSecondary
 @Composable
 fun LoginScreen(
     role: UserRole,
-    seniorPhone: String,
-    familyEmail: String,
-    familyPassword: String,
-    familyPairingCode: String,
+    nameInput: String,
+    emailInput: String,
+    passwordInput: String,
     isAuthenticating: Boolean,
     authErrorMessage: String?,
-    onSeniorPhoneChange: (String) -> Unit,
-    onFamilyEmailChange: (String) -> Unit,
-    onFamilyPasswordChange: (String) -> Unit,
-    onFamilyPairingCodeChange: (String) -> Unit,
+    onNameChange: (String) -> Unit,
+    onEmailChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
     onBackClick: () -> Unit,
     onLoginSubmit: (createAccount: Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -153,122 +149,101 @@ fun LoginScreen(
                 contentPadding = PaddingValues(20.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                if (isSenior) {
+                if (createAccount) {
                     Text(
-                        text = stringResource(R.string.login_your_phone),
-                        style = MaterialTheme.typography.titleMedium.copy(
+                        text = stringResource(R.string.auth_full_name),
+                        style = MaterialTheme.typography.titleSmall.copy(
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold
                         )
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
-                        value = seniorPhone,
-                        onValueChange = onSeniorPhoneChange,
+                        value = nameInput,
+                        onValueChange = onNameChange,
                         modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.titleLarge.copy(
-                            color = TextPrimary,
-                            fontWeight = FontWeight.SemiBold
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Person, contentDescription = null, tint = DeepTeal)
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DeepTeal,
+                            unfocusedBorderColor = BorderSoft
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                Text(
+                    text = stringResource(R.string.auth_email),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = emailInput,
+                    onValueChange = onEmailChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Email, contentDescription = null, tint = DeepTeal)
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DeepTeal,
+                        unfocusedBorderColor = BorderSoft
+                    )
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = stringResource(R.string.auth_password),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = passwordInput,
+                    onValueChange = onPasswordChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = DeepTeal)
+                    },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DeepTeal,
+                        unfocusedBorderColor = BorderSoft
+                    )
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(
+                    onClick = { createAccount = !createAccount },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (createAccount) R.string.auth_switch_to_login else R.string.auth_switch_to_register
                         ),
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Phone, contentDescription = null, tint = DeepTeal)
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = DeepTeal,
-                            unfocusedBorderColor = BorderSoft
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = DeepTeal,
+                            fontWeight = FontWeight.SemiBold
                         )
                     )
-                } else {
-                    Text(
-                        text = stringResource(R.string.login_family_email),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = familyEmail,
-                        onValueChange = onFamilyEmailChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Email, contentDescription = null, tint = DeepTeal)
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = DeepTeal,
-                            unfocusedBorderColor = BorderSoft
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.login_family_password),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = familyPassword,
-                        onValueChange = onFamilyPasswordChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = DeepTeal)
-                        },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = DeepTeal,
-                            unfocusedBorderColor = BorderSoft
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.login_family_pairing_code),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = familyPairingCode,
-                        onValueChange = onFamilyPairingCodeChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Key, contentDescription = null, tint = DeepTeal)
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = DeepTeal,
-                            unfocusedBorderColor = BorderSoft
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = createAccount,
-                            onCheckedChange = { createAccount = it },
-                            colors = CheckboxDefaults.colors(checkedColor = DeepTeal)
-                        )
-                        Text(
-                            text = stringResource(R.string.login_create_account),
-                            style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
-                        )
-                    }
                 }
 
                 if (!authErrorMessage.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = authErrorMessage,
                         style = MaterialTheme.typography.bodyMedium.copy(color = EmergencyRed)
@@ -296,7 +271,9 @@ fun LoginScreen(
                     )
                 } else {
                     Text(
-                        text = stringResource(R.string.common_continue),
+                        text = stringResource(
+                            if (createAccount) R.string.auth_create_account else R.string.auth_sign_in
+                        ),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.titleLarge.copy(
                             color = Color.White,
@@ -324,16 +301,14 @@ private fun FamilyLoginPreview() {
     SaathiTheme {
         LoginScreen(
             role = UserRole.FAMILY,
-            seniorPhone = "+91 98450 99012",
-            familyEmail = "aarav.sharma@familymail.in",
-            familyPassword = "",
-            familyPairingCode = "SAATHI-7429",
+            nameInput = "Aarav",
+            emailInput = "aarav.sharma@familymail.in",
+            passwordInput = "",
             isAuthenticating = false,
             authErrorMessage = null,
-            onSeniorPhoneChange = {},
-            onFamilyEmailChange = {},
-            onFamilyPasswordChange = {},
-            onFamilyPairingCodeChange = {},
+            onNameChange = {},
+            onEmailChange = {},
+            onPasswordChange = {},
             onBackClick = {},
             onLoginSubmit = {}
         )

@@ -12,6 +12,7 @@ import com.saathi.app.launcher.LauncherHelper
 import com.saathi.app.model.UserRole
 import com.saathi.app.navigation.SaathiNavGraph
 import com.saathi.app.navigation.SaathiRoutes
+import com.saathi.app.notifications.SaathiNotificationManager
 import com.saathi.app.ui.theme.SaathiTheme
 
 class MainActivity : ComponentActivity() {
@@ -21,6 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        SaathiNotificationManager.ensureChannels(this)
 
         val savedRole = LauncherHelper.getSavedRole(this)
         val launchedAsHome = LauncherHelper.isHomeLaunchIntent(intent)

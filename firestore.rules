@@ -7,64 +7,213 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
     }
 
-    function isLinkedFamily(elderlyData) {
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function hasRole(expectedRole) {
+      return isSignedIn() && (
+        request.auth.token.role == expectedRole ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         userDoc(request.auth.uid).role == expectedRole)
+      );
+    }
+
+    function isLinkedFamily(elderlyUid) {
       return isSignedIn() &&
-        elderlyData.linkedFamilyMembers is list &&
-        request.auth.uid in elderlyData.linkedFamilyMembers;
+        exists(/databases/$(database)/documents/elderlyProfiles/$(elderlyUid)/familyMembers/$(request.auth.uid));
     }
 
-    function canManageElderlyProfile(elderlyId) {
-      return isOwner(elderlyId) ||
-        isLinkedFamily(get(/databases/$(database)/documents/elderlyProfiles/$(elderlyId)).data);
+    function familyLinkData(elderlyUid) {
+      return get(/databases/$(database)/documents/elderlyProfiles/$(elderlyUid)/familyMembers/$(request.auth.uid)).data;
     }
 
-    // User authentication metadata kept separate from elderly remote settings
-    match /users/{userId} {
-      allow read, write: if isOwner(userId);
+    function hasFamilyPermission(elderlyUid, permissionKey) {
+      return isLinkedFamily(elderlyUid) &&
+        familyLinkData(elderlyUid).permissions is map &&
+        familyLinkData(elderlyUid).permissions[permissionKey] == true;
     }
 
-    // Secure pairing code lookup (single document get only; listing disallowed)
-    match /pairingCodes/{code} {
+    function isValidLanguage(lang) {
+      return lang in ['en', 'ml', 'hi'];
+    }
+
+    function isValidTextSize(sz) {
+      return sz in ['NORMAL', 'LARGE', 'EXTRA_LARGE'];
+    }
+
+    function isValidProfileFieldTypes(data) {
+      return (!('preferredLanguage' in data) || isValidLanguage(data.preferredLanguage)) &&
+        (!('textSize' in data) || isValidTextSize(data.textSize)) &&
+        (!('simplifiedMode' in data) || data.simplifiedMode is bool) &&
+        (!('voiceAssistantEnabled' in data) || data.voiceAssistantEnabled is bool) &&
+        (!('homeShortcuts' in data) || data.homeShortcuts is list) &&
+        (!('scamLinkWarnings' in data) || data.scamLinkWarnings is bool) &&
+        (!('dailyCheckInReminder' in data) || data.dailyCheckInReminder is bool) &&
+        (!('locationSharingEnabled' in data) || data.locationSharingEnabled is bool) &&
+        (!('sosCountdownSeconds' in data) || (data.sosCountdownSeconds is int && data.sosCountdownSeconds >= 0 && data.sosCountdownSeconds <= 30));
+    }
+
+    function canFamilyUpdateChangedKeys(elderlyUid, changed) {
+      let meta = ['updatedByRole', 'updatedAtMillis', 'updatedAt'];
+      let nonMeta = changed.removeAll(meta);
+      return (!('preferredLanguage' in nonMeta) || hasFamilyPermission(elderlyUid, 'canManageLanguage')) &&
+        (!('textSize' in nonMeta) && !('simplifiedMode' in nonMeta) && !('voiceAssistantEnabled' in nonMeta) ||
+          hasFamilyPermission(elderlyUid, 'canManageAccessibility')) &&
+        (!('homeShortcuts' in nonMeta) || hasFamilyPermission(elderlyUid, 'canManageShortcuts')) &&
+        (!('scamLinkWarnings' in nonMeta) && !('dailyCheckInReminder' in nonMeta) &&
+          !('locationSharingEnabled' in nonMeta) && !('sosCountdownSeconds' in nonMeta) ||
+          hasFamilyPermission(elderlyUid, 'canManageEmergencySettings')) &&
+        changed.hasOnly([
+          'preferredLanguage', 'textSize', 'simplifiedMode', 'voiceAssistantEnabled',
+          'homeShortcuts', 'scamLinkWarnings', 'dailyCheckInReminder',
+          'locationSharingEnabled', 'sosCountdownSeconds',
+          'updatedByRole', 'updatedAtMillis', 'updatedAt'
+        ]);
+    }
+
+    // 1. User accounts (role set once on registration and immutable afterwards)
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) &&
+        request.resource.data.uid == uid &&
+        request.resource.data.role in ['elderly', 'family'] &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 1 &&
+        request.resource.data.name.size() <= 80;
+      allow update: if isOwner(uid) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'profilePhoto', 'fcmToken', 'linkedElderlyIds', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 2. Hashed 8-digit pairing codes (no listing allowed; single-use + 10-min expiry enforced)
+    match /pairingCodes/{codeHash} {
       allow get: if isSignedIn();
       allow list: if false;
-      allow create, update: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isSignedIn() &&
+        hasRole('elderly') &&
+        request.resource.data.elderlyUid == request.auth.uid &&
+        request.resource.data.used == false &&
+        request.resource.data.expiresAt is timestamp;
+      allow update: if isSignedIn() && (
+        (resource.data.elderlyUid == request.auth.uid && request.resource.data.used == true) ||
+        (hasRole('family') &&
+         resource.data.used == false &&
+         resource.data.expiresAt > request.time &&
+         request.resource.data.used == true &&
+         request.resource.data.usedBy == request.auth.uid &&
+         request.resource.data.elderlyUid == resource.data.elderlyUid)
+      );
+      allow delete: if isSignedIn() && resource.data.elderlyUid == request.auth.uid;
     }
 
-    // Elderly profile & remote settings
-    match /elderlyProfiles/{elderlyId} {
-      allow read: if isOwner(elderlyId) || isLinkedFamily(resource.data);
+    match /pairingAttemptLimits/{uid} {
+      allow read, write: if isOwner(uid);
+    }
 
-      allow create: if isOwner(elderlyId);
+    // 3. Pairing requests (family creates atomically with valid unused code hash; elderly approves/rejects)
+    match /pairingRequests/{requestId} {
+      allow read: if isSignedIn() && (
+        resource.data.elderlyUid == request.auth.uid ||
+        resource.data.familyUid == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        hasRole('family') &&
+        request.resource.data.familyUid == request.auth.uid &&
+        request.resource.data.elderlyUid != request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.codeHash is string &&
+        get(/databases/$(database)/documents/pairingCodes/$(request.resource.data.codeHash)).data.used == false &&
+        get(/databases/$(database)/documents/pairingCodes/$(request.resource.data.codeHash)).data.elderlyUid == request.resource.data.elderlyUid &&
+        get(/databases/$(database)/documents/pairingCodes/$(request.resource.data.codeHash)).data.expiresAt > request.time &&
+        getAfter(/databases/$(database)/documents/pairingCodes/$(request.resource.data.codeHash)).data.used == true &&
+        getAfter(/databases/$(database)/documents/pairingCodes/$(request.resource.data.codeHash)).data.usedBy == request.auth.uid;
+      allow update: if isSignedIn() &&
+        resource.data.elderlyUid == request.auth.uid &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status in ['approved', 'rejected'] &&
+        request.resource.data.elderlyUid == resource.data.elderlyUid &&
+        request.resource.data.familyUid == resource.data.familyUid;
+      allow delete: if false;
+    }
 
-      // Owner or explicitly linked family member can update configuration;
-      // a newly pairing family member can only add their own uid to linkedFamilyMembers
-      // when presenting a matching pairing code.
-      allow update: if isOwner(elderlyId) ||
-        isLinkedFamily(resource.data) ||
+    // 4. Elderly profiles, contacts, and linked family members
+    match /elderlyProfiles/{elderlyUid} {
+      allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+
+      allow create: if isOwner(elderlyUid) &&
+        hasRole('elderly') &&
+        request.resource.data.name is string &&
+        isValidProfileFieldTypes(request.resource.data);
+
+      allow update: if isValidProfileFieldTypes(request.resource.data) && (
+        isOwner(elderlyUid) ||
         (
-          isSignedIn() &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['linkedFamilyMembers']) &&
-          request.resource.data.linkedFamilyMembers.hasAll(resource.data.linkedFamilyMembers) &&
-          request.resource.data.linkedFamilyMembers.size() == resource.data.linkedFamilyMembers.size() + 1 &&
-          request.auth.uid in request.resource.data.linkedFamilyMembers
-        );
+          isLinkedFamily(elderlyUid) &&
+          canFamilyUpdateChangedKeys(elderlyUid, request.resource.data.diff(resource.data).affectedKeys())
+        )
+      );
 
-      allow delete: if isOwner(elderlyId);
+      allow delete: if isOwner(elderlyUid);
 
-      // Synchronized Close Contacts subcollection
       match /contacts/{contactId} {
-        allow read, write: if canManageElderlyProfile(elderlyId);
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow create, update: if (isOwner(elderlyUid) || hasFamilyPermission(elderlyUid, 'canManageContacts')) &&
+          request.resource.data.name is string &&
+          request.resource.data.name.size() >= 2 &&
+          request.resource.data.name.size() <= 80 &&
+          request.resource.data.phoneNumber is string &&
+          request.resource.data.phoneNumber.size() >= 7 &&
+          request.resource.data.phoneNumber.size() <= 24 &&
+          request.resource.data.relationship in ['SON', 'DAUGHTER', 'SPOUSE', 'RELATIVE', 'FRIEND', 'OTHER'];
+        allow delete: if isOwner(elderlyUid) || hasFamilyPermission(elderlyUid, 'canManageContacts');
       }
 
-      // Assistance requests & emergency alerts subcollection
-      match /alerts/{alertId} {
-        allow read, write: if canManageElderlyProfile(elderlyId);
+      match /familyMembers/{familyUid} {
+        allow read: if isOwner(elderlyUid) || isOwner(familyUid);
+        // Only the elderly account owner can approve/add or edit permissions of linked family members
+        allow create, update: if isOwner(elderlyUid);
+        allow delete: if isOwner(elderlyUid) || isOwner(familyUid);
       }
+
+      match /alerts/{alertId} {
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow create: if isOwner(elderlyUid);
+        allow update: if (isOwner(elderlyUid) || isLinkedFamily(elderlyUid)) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isResolved', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    // 5. SOS emergency alerts (root collection queryable across linked elderly profiles)
+    match /emergencyAlerts/{alertId} {
+      allow read: if isSignedIn() && (
+        resource.data.elderlyUid == request.auth.uid ||
+        isLinkedFamily(resource.data.elderlyUid)
+      );
+
+      allow create: if isOwner(request.resource.data.elderlyUid) &&
+        request.resource.data.elderlyUid is string &&
+        request.resource.data.locationUrl is string &&
+        request.resource.data.status in ['active', 'sending', 'sent', 'failed', 'resolved'] &&
+        request.resource.data.recipientStatuses is list;
+
+      allow update: if (isOwner(resource.data.elderlyUid) || isLinkedFamily(resource.data.elderlyUid)) &&
+        request.resource.data.elderlyUid == resource.data.elderlyUid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'latitude', 'longitude', 'locationUrl', 'status', 'recipientStatuses',
+          'resolvedAt', 'resolvedBy', 'updatedAt'
+        ]);
+
+      allow delete: if false;
     }
   }
 }

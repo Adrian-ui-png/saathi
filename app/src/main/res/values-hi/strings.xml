@@ -245,4 +245,30 @@
     <string name="family_sos_instant">तुरंत</string>
     <string name="family_sos_seconds">%1$d सेकंड</string>
     <string name="family_remote_setup_note">बदलाव अपने आप पिताजी के साथी में सिंक हो जाते हैं।</string>
+
+    <!-- Authentication & Secure 8-Digit Pairing -->
+    <string name="auth_full_name">पूरा नाम</string>
+    <string name="auth_email">ईमेल पता</string>
+    <string name="auth_password">पासवर्ड</string>
+    <string name="auth_create_account">खाता बनाएं</string>
+    <string name="auth_sign_in">साइन इन करें</string>
+    <string name="auth_switch_to_register">नए उपयोगकर्ता? खाता बनाएं</string>
+    <string name="auth_switch_to_login">पहले से खाता है? साइन इन करें</string>
+    <string name="pairing_section_title">परिवार पेयरिंग</string>
+    <string name="pairing_generate_code">8 अंकों का पेयरिंग कोड बनाएं</string>
+    <string name="pairing_expires_in">%1$s में समाप्त होगा</string>
+    <string name="pairing_share_hint">यह 8 अंकों का कोड परिवार के सदस्य को दें। यह 10 मिनट तक मान्य है।</string>
+    <string name="pairing_pending_requests">लंबित कनेक्शन अनुरोध</string>
+    <string name="pairing_wants_to_connect">%1$s (%2$s) आपके साथी से जुड़ना चाहते हैं।</string>
+    <string name="pairing_approve">मंज़ूर करें</string>
+    <string name="pairing_reject">अस्वीकार करें</string>
+    <string name="pairing_linked_family">जुड़े हुए परिवार के सदस्य (%1$d)</string>
+    <string name="pairing_no_family_yet">अभी तक कोई परिवार सदस्य नहीं जुड़ा है।</string>
+    <string name="pairing_remove">हटाएं</string>
+    <string name="pairing_enter_8_digit">8 अंकों का पेयरिंग कोड</string>
+    <string name="pairing_send_request">पेयरिंग अनुरोध भेजें</string>
+    <string name="pairing_waiting_approval">मंज़ूरी की प्रतीक्षा — फ़ोन पर स्वीकार करने को कहें।</string>
+    <string name="pairing_approved_status">मंज़ूर • जुड़ा हुआ</string>
+    <string name="pairing_rejected_status">अस्वीकृत</string>
+    <string name="pairing_manage_profiles">जुड़े हुए वरिष्ठ सदस्य</string>
 </resources>

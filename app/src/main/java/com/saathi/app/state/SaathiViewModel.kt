@@ -8,15 +8,37 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.saathi.app.authentication.AuthGateway
+import com.saathi.app.authentication.AuthOutcome
+import com.saathi.app.authentication.FirebaseAuthRepository
 import com.saathi.app.data.CloseContactsStore
 import com.saathi.app.data.ContactValidator
 import com.saathi.app.data.DataStoreCloseContactsRepository
 import com.saathi.app.data.DataStoreSaathiPreferences
 import com.saathi.app.data.SaathiPreferencesGateway
+import com.saathi.app.data.models.BackendUserRole
+import com.saathi.app.data.models.EmergencyAlertDocument
+import com.saathi.app.data.models.FamilyMemberLink
+import com.saathi.app.data.models.GeneratedPairingCode
+import com.saathi.app.data.models.PairingRequest
+import com.saathi.app.data.models.PairingRequestStatus
+import com.saathi.app.data.models.UserAccount
+import com.saathi.app.data.remote.FirebaseBackendClient
+import com.saathi.app.elderly.ElderlyProfileGateway
+import com.saathi.app.elderly.FirebaseElderlyProfileRepository
+import com.saathi.app.emergency.EmergencyBackendGateway
+import com.saathi.app.emergency.FirebaseEmergencyRepository
+import com.saathi.app.family.FamilyManagementGateway
+import com.saathi.app.family.FirebaseFamilyManagementRepository
 import com.saathi.app.firebase.FirebaseRemoteSyncRepository
 import com.saathi.app.firebase.RemoteSyncGateway
 import com.saathi.app.launcher.InstalledAppInfo
 import com.saathi.app.launcher.LauncherHelper
+import com.saathi.app.notifications.SaathiNotificationChannels
+import com.saathi.app.notifications.SaathiNotificationManager
+import com.saathi.app.pairing.FirebasePairingRepository
+import com.saathi.app.pairing.PairingActionResult
+import com.saathi.app.pairing.PairingGateway
 import com.saathi.app.model.AppLanguage
 import com.saathi.app.model.CloseContact
 import com.saathi.app.model.ContactRelationship
@@ -64,15 +86,26 @@ sealed interface ContactSaveResult {
 @Immutable
 data class SaathiUiState(
     val selectedRole: UserRole? = null,
+    val currentUser: UserAccount? = null,
     val seniorName: String = SaathiSampleData.elderlyProfile.fullName,
     val seniorPhoneInput: String = "+91 98450 99012",
+    val seniorEmailInput: String = "",
+    val seniorPasswordInput: String = "",
     val familyNameInput: String = "Aarav",
     val familyEmailInput: String = "aarav.sharma@familymail.in",
     val familyPasswordInput: String = "",
-    val familyPairingCode: String = "SAATHI-7429",
+    val familyPairingCode: String = "",
     val isAuthenticating: Boolean = false,
     val authErrorMessage: String? = null,
     val pairingStatusMessage: String? = null,
+    val generatedPairingCode: GeneratedPairingCode? = null,
+    val pairingCodeRemainingSeconds: Int = 0,
+    val isGeneratingPairingCode: Boolean = false,
+    val incomingPairingRequests: List<PairingRequest> = emptyList(),
+    val submittedPairingRequests: List<PairingRequest> = emptyList(),
+    val linkedFamilyMembers: List<FamilyMemberLink> = emptyList(),
+    val linkedElderlyProfiles: List<RemoteElderlyConfig> = emptyList(),
+    val remoteEmergencyAlerts: List<EmergencyAlertDocument> = emptyList(),
     val isCloudSyncActive: Boolean = false,
     val remoteConfig: RemoteElderlyConfig = RemoteElderlyConfig(),
     val showFamilyUpdatedBanner: Boolean = false,
@@ -113,6 +146,11 @@ class SaathiViewModel(
     private val contactsStore: CloseContactsStore,
     private val prefsGateway: SaathiPreferencesGateway? = null,
     private val remoteSync: RemoteSyncGateway? = null,
+    private val authGateway: AuthGateway? = null,
+    private val pairingGateway: PairingGateway? = null,
+    private val familyGateway: FamilyManagementGateway? = null,
+    private val elderlyGateway: ElderlyProfileGateway? = null,
+    private val emergencyGateway: EmergencyBackendGateway? = null,
     private val locationProvider: SosLocationProvider? = null,
     private val appContext: Context? = null,
     private val photoCopier: ((String?, String) -> String?)? = null,
@@ -122,16 +160,25 @@ class SaathiViewModel(
 
     private val scope: CoroutineScope = customScope ?: viewModelScope
     private val _uiState = MutableStateFlow(
-        SaathiUiState(isCloudSyncActive = remoteSync?.isCloudConfigured == true)
+        SaathiUiState(
+            isCloudSyncActive = (authGateway?.isCloudConfigured == true) || (remoteSync?.isCloudConfigured == true)
+        )
     )
     val uiState: StateFlow<SaathiUiState> = _uiState.asStateFlow()
 
     private val smsSender: SosSmsSender? = appContext?.let { SosSmsSender(it, this) }
     private var countdownJob: Job? = null
     private var sosDispatchJob: Job? = null
+    private var pairingCodeTimerJob: Job? = null
     private var remoteConfigJob: Job? = null
     private var remoteContactsJob: Job? = null
+    private var incomingPairingJob: Job? = null
+    private var submittedPairingJob: Job? = null
+    private var linkedFamilyMembersJob: Job? = null
+    private var linkedElderlyJob: Job? = null
+    private var remoteEmergencyAlertsJob: Job? = null
     private var listeningElderlyId: String? = null
+    private var activeEmergencyAlertId: String? = null
     private var lastAppliedRemoteUpdateMillis: Long = 0L
 
     init {
@@ -154,7 +201,6 @@ class SaathiViewModel(
                         state.copy(
                             remoteConfig = savedConfig,
                             seniorName = savedConfig.elderlyName,
-                            familyPairingCode = savedConfig.pairingCode,
                             remoteSettings = savedConfig.toLegacyRemoteSetup(),
                             elderlyProfile = state.elderlyProfile.copy(
                                 fullName = savedConfig.elderlyName,
@@ -162,20 +208,45 @@ class SaathiViewModel(
                             )
                         )
                     }
-                    if (remoteSync?.isCloudConfigured == true && savedConfig.elderlyId != "default-appa-profile") {
+                    if (isCloudAvailable() && savedConfig.elderlyId != "default-appa-profile") {
                         startRealtimeListeners(savedConfig.elderlyId)
+                    }
+                }
+            }
+        }
+
+        authGateway?.let { gateway ->
+            if (gateway.isCloudConfigured) {
+                scope.launch {
+                    val account = gateway.restoreSignedInAccount()
+                    if (account != null) {
+                        onAccountSignedIn(account)
                     }
                 }
             }
         }
     }
 
+    private fun isCloudAvailable(): Boolean =
+        authGateway?.isCloudConfigured == true || remoteSync?.isCloudConfigured == true
+
     override fun onCleared() {
         super.onCleared()
         countdownJob?.cancel()
+        pairingCodeTimerJob?.cancel()
+        cancelRealtimeListeners()
+        smsSender?.unregister()
+    }
+
+    private fun cancelRealtimeListeners() {
         remoteConfigJob?.cancel()
         remoteContactsJob?.cancel()
-        smsSender?.unregister()
+        incomingPairingJob?.cancel()
+        submittedPairingJob?.cancel()
+        linkedFamilyMembersJob?.cancel()
+        linkedElderlyJob?.cancel()
+        remoteEmergencyAlertsJob?.cancel()
+        listeningElderlyId = null
     }
 
     fun selectRole(role: UserRole) {
@@ -228,8 +299,24 @@ class SaathiViewModel(
         }
     }
 
+    fun updateSeniorName(name: String) {
+        _uiState.update { it.copy(seniorName = name, authErrorMessage = null) }
+    }
+
+    fun updateSeniorEmail(email: String) {
+        _uiState.update { it.copy(seniorEmailInput = email, authErrorMessage = null) }
+    }
+
+    fun updateSeniorPassword(password: String) {
+        _uiState.update { it.copy(seniorPasswordInput = password, authErrorMessage = null) }
+    }
+
     fun updateSeniorPhone(phone: String) {
         _uiState.update { it.copy(seniorPhoneInput = phone) }
+    }
+
+    fun updateFamilyName(name: String) {
+        _uiState.update { it.copy(familyNameInput = name, authErrorMessage = null) }
     }
 
     fun updateFamilyEmail(email: String) {
@@ -249,6 +336,101 @@ class SaathiViewModel(
     }
 
     // --- Firebase Auth & Real-time Pairing ---
+
+    fun authenticateWithCredentials(
+        role: UserRole,
+        createAccount: Boolean,
+        name: String,
+        email: String,
+        password: String,
+        onAuthenticated: () -> Unit
+    ) {
+        val gateway = authGateway
+        if (gateway == null) {
+            authenticateAndEnter(role, createAccount, onAuthenticated)
+            return
+        }
+
+        _uiState.update { it.copy(isAuthenticating = true, authErrorMessage = null, selectedRole = role) }
+        val backendRole = BackendUserRole.fromUiRole(role)
+        scope.launch {
+            val outcome = if (createAccount) {
+                gateway.registerAccount(
+                    name = name,
+                    email = email,
+                    password = password,
+                    role = backendRole
+                )
+            } else {
+                gateway.loginAccount(
+                    email = email,
+                    password = password,
+                    expectedRole = backendRole
+                )
+            }
+
+            when (outcome) {
+                is AuthOutcome.Success -> {
+                    onAccountSignedIn(outcome.account)
+                    onAuthenticated()
+                }
+                is AuthOutcome.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isAuthenticating = false,
+                            authErrorMessage = outcome.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun onAccountSignedIn(account: UserAccount) {
+        val uiRole = account.role.toUiRole()
+        val currentCfg = _uiState.value.remoteConfig
+        val targetElderlyId = when (account.role) {
+            BackendUserRole.ELDERLY -> account.uid
+            BackendUserRole.FAMILY -> account.linkedElderlyIds.firstOrNull() ?: currentCfg.elderlyId
+        }
+        val updatedCfg = currentCfg.copy(
+            elderlyId = targetElderlyId,
+            elderlyName = if (account.role == BackendUserRole.ELDERLY && account.name.isNotBlank()) {
+                account.name
+            } else {
+                currentCfg.elderlyName
+            }
+        )
+        _uiState.update {
+            it.copy(
+                selectedRole = uiRole,
+                currentUser = account,
+                isAuthenticating = false,
+                authErrorMessage = null,
+                remoteConfig = updatedCfg,
+                seniorName = if (account.role == BackendUserRole.ELDERLY && account.name.isNotBlank()) {
+                    account.name
+                } else {
+                    it.seniorName
+                },
+                familyNameInput = if (account.role == BackendUserRole.FAMILY && account.name.isNotBlank()) {
+                    account.name
+                } else {
+                    it.familyNameInput
+                }
+            )
+        }
+        scope.launch { prefsGateway?.saveConfig(updatedCfg) }
+
+        if (account.role == BackendUserRole.ELDERLY) {
+            startRealtimeListeners(account.uid)
+        } else {
+            startFamilySessionListeners(account.uid)
+            if (targetElderlyId.isNotBlank() && targetElderlyId != "default-appa-profile") {
+                startRealtimeListeners(targetElderlyId)
+            }
+        }
+    }
 
     fun authenticateAndEnter(
         role: UserRole,
@@ -309,7 +491,138 @@ class SaathiViewModel(
         }
     }
 
+    fun generateNewPairingCode() {
+        val gateway = pairingGateway ?: return
+        _uiState.update { it.copy(isGeneratingPairingCode = true, pairingStatusMessage = null) }
+        scope.launch {
+            when (val res = gateway.generatePairingCode()) {
+                is PairingActionResult.Success -> {
+                    val generated = res.value
+                    _uiState.update {
+                        it.copy(
+                            isGeneratingPairingCode = false,
+                            generatedPairingCode = generated,
+                            pairingCodeRemainingSeconds = generated.ttlSeconds
+                        )
+                    }
+                    startPairingCodeTimer(generated.expiresAtMillis)
+                }
+                is PairingActionResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isGeneratingPairingCode = false,
+                            pairingStatusMessage = res.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startPairingCodeTimer(expiresAtMillis: Long) {
+        pairingCodeTimerJob?.cancel()
+        pairingCodeTimerJob = scope.launch {
+            while (true) {
+                val remaining = ((expiresAtMillis - System.currentTimeMillis()) / 1000L).toInt()
+                if (remaining <= 0) {
+                    _uiState.update {
+                        it.copy(pairingCodeRemainingSeconds = 0, generatedPairingCode = null)
+                    }
+                    break
+                }
+                _uiState.update { it.copy(pairingCodeRemainingSeconds = remaining) }
+                delay(1_000L)
+            }
+        }
+    }
+
+    fun submitPairingRequest(
+        codeInput: String,
+        relationship: ContactRelationship = ContactRelationship.SON
+    ) {
+        val clean = codeInput.filter { it.isDigit() }
+        if (clean.length != 8) {
+            _uiState.update {
+                it.copy(pairingStatusMessage = "Please enter the 8-digit pairing code shown on your parent's phone.")
+            }
+            return
+        }
+        val gateway = pairingGateway ?: run {
+            linkParentByPairingCode(codeInput)
+            return
+        }
+
+        scope.launch {
+            _uiState.update { it.copy(pairingStatusMessage = "Sending pairing request…") }
+            when (val res = gateway.submitPairingRequest(clean, relationship)) {
+                is PairingActionResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            familyPairingCode = "",
+                            pairingStatusMessage = "Request sent! Waiting for your parent to approve on their phone."
+                        )
+                    }
+                }
+                is PairingActionResult.Error -> {
+                    _uiState.update { it.copy(pairingStatusMessage = res.message) }
+                }
+            }
+        }
+    }
+
+    fun respondToPairingRequest(requestId: String, approve: Boolean) {
+        val gateway = pairingGateway ?: return
+        scope.launch {
+            when (val res = gateway.respondToPairingRequest(requestId, approve)) {
+                is PairingActionResult.Success -> {
+                    _uiState.update { state ->
+                        state.copy(
+                            incomingPairingRequests = state.incomingPairingRequests.filterNot { it.requestId == requestId },
+                            statusBannerMessage = if (approve) {
+                                "Family member connected!"
+                            } else {
+                                "Pairing request declined."
+                            }
+                        )
+                    }
+                }
+                is PairingActionResult.Error -> {
+                    _uiState.update { it.copy(statusBannerMessage = res.message) }
+                }
+            }
+        }
+    }
+
+    fun revokeLinkedFamilyMember(familyUid: String) {
+        val gateway = pairingGateway ?: return
+        val elderlyUid = _uiState.value.remoteConfig.elderlyId
+        scope.launch {
+            gateway.revokeFamilyMember(elderlyUid, familyUid)
+        }
+    }
+
+    fun selectManagedElderlyProfile(elderlyUid: String) {
+        val target = _uiState.value.linkedElderlyProfiles.firstOrNull { it.elderlyId == elderlyUid } ?: return
+        _uiState.update { state ->
+            state.copy(
+                remoteConfig = target,
+                seniorName = target.elderlyName,
+                remoteSettings = target.toLegacyRemoteSetup(),
+                elderlyProfile = state.elderlyProfile.copy(
+                    fullName = target.elderlyName,
+                    honorificName = target.honorificName
+                )
+            )
+        }
+        startRealtimeListeners(elderlyUid)
+    }
+
     fun linkParentByPairingCode(codeInput: String) {
+        val cleanDigits = codeInput.filter { it.isDigit() }
+        if (cleanDigits.length == 8 && pairingGateway != null && isCloudAvailable()) {
+            submitPairingRequest(cleanDigits, ContactRelationship.SON)
+            return
+        }
         val code = codeInput.trim().uppercase()
         if (code.isEmpty()) {
             _uiState.update { it.copy(pairingStatusMessage = "Please enter a pairing code.") }
@@ -359,16 +672,95 @@ class SaathiViewModel(
     }
 
     fun signOutSession() {
-        remoteConfigJob?.cancel()
-        remoteContactsJob?.cancel()
-        listeningElderlyId = null
+        cancelRealtimeListeners()
+        pairingCodeTimerJob?.cancel()
+        authGateway?.logout()
         remoteSync?.signOut()
-        _uiState.update { it.copy(selectedRole = null, showFamilyUpdatedBanner = false) }
+        _uiState.update {
+            it.copy(
+                selectedRole = null,
+                currentUser = null,
+                showFamilyUpdatedBanner = false,
+                generatedPairingCode = null,
+                pairingCodeRemainingSeconds = 0,
+                incomingPairingRequests = emptyList(),
+                submittedPairingRequests = emptyList(),
+                linkedFamilyMembers = emptyList(),
+                linkedElderlyProfiles = emptyList(),
+                remoteEmergencyAlerts = emptyList()
+            )
+        }
+    }
+
+    private fun startFamilySessionListeners(familyUid: String) {
+        if (!isCloudAvailable() || familyUid.isBlank()) return
+
+        submittedPairingJob?.cancel()
+        pairingGateway?.let { pGateway ->
+            submittedPairingJob = scope.launch {
+                pGateway.observeSubmittedPairingRequests(familyUid).collect { requests ->
+                    val prevApprovedIds = _uiState.value.submittedPairingRequests
+                        .filter { it.status == PairingRequestStatus.APPROVED }
+                        .map { it.requestId }
+                        .toSet()
+                    _uiState.update { it.copy(submittedPairingRequests = requests) }
+
+                    // On Spark plan, attach approved elderlyUids into users/{familyUid}.linkedElderlyIds
+                    val approved = requests.filter { it.status == PairingRequestStatus.APPROVED }
+                    approved.forEach { req ->
+                        familyGateway?.attachLinkedElderlyId(familyUid, req.elderlyUid)
+                        if (req.requestId !in prevApprovedIds && prevApprovedIds.isNotEmpty()) {
+                            appContext?.let { ctx ->
+                                SaathiNotificationManager.showNotification(
+                                    context = ctx,
+                                    channelId = SaathiNotificationChannels.PAIRING_UPDATES,
+                                    title = "Connection Approved",
+                                    body = "You are now connected to your senior's Saathi."
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        linkedElderlyJob?.cancel()
+        familyGateway?.let { fGateway ->
+            linkedElderlyJob = scope.launch {
+                fGateway.observeLinkedElderlyIds(familyUid).collect { ids ->
+                    val profiles = fGateway.fetchLinkedElderlyProfiles(ids)
+                    _uiState.update { state ->
+                        val activeId = state.remoteConfig.elderlyId
+                        val shouldSwitch = activeId.isBlank() ||
+                            activeId == "default-appa-profile" ||
+                            profiles.none { it.elderlyId == activeId }
+                        val chosen = if (shouldSwitch) profiles.firstOrNull() else null
+                        if (chosen != null) {
+                            state.copy(
+                                linkedElderlyProfiles = profiles,
+                                remoteConfig = chosen,
+                                seniorName = chosen.elderlyName,
+                                remoteSettings = chosen.toLegacyRemoteSetup(),
+                                elderlyProfile = state.elderlyProfile.copy(
+                                    fullName = chosen.elderlyName,
+                                    honorificName = chosen.honorificName
+                                )
+                            )
+                        } else {
+                            state.copy(linkedElderlyProfiles = profiles)
+                        }
+                    }
+                    val targetId = _uiState.value.remoteConfig.elderlyId
+                    if (targetId.isNotBlank() && targetId != "default-appa-profile") {
+                        startRealtimeListeners(targetId)
+                    }
+                }
+            }
+        }
     }
 
     fun startRealtimeListeners(elderlyId: String) {
-        val gateway = remoteSync ?: return
-        if (!gateway.isCloudConfigured || elderlyId.isBlank()) return
+        if (!isCloudAvailable() || elderlyId.isBlank()) return
         if (listeningElderlyId == elderlyId &&
             remoteConfigJob?.isActive == true &&
             remoteContactsJob?.isActive == true
@@ -377,19 +769,117 @@ class SaathiViewModel(
         }
         listeningElderlyId = elderlyId
 
+        val configFlow = elderlyGateway?.observeElderlyProfile(elderlyId)
+            ?: remoteSync?.observeElderlyConfig(elderlyId)
         remoteConfigJob?.cancel()
-        remoteConfigJob = scope.launch {
-            gateway.observeElderlyConfig(elderlyId).collect { incoming ->
-                applyIncomingRemoteConfig(incoming)
+        if (configFlow != null) {
+            remoteConfigJob = scope.launch {
+                configFlow.collect { incoming ->
+                    applyIncomingRemoteConfig(incoming)
+                }
             }
         }
 
+        val contactsFlow = elderlyGateway?.observeCloseContacts(elderlyId)
+            ?: remoteSync?.observeRemoteContacts(elderlyId)
         remoteContactsJob?.cancel()
-        remoteContactsJob = scope.launch {
-            gateway.observeRemoteContacts(elderlyId).collect { remoteList ->
-                if (remoteList != _uiState.value.closeContacts) {
-                    _uiState.update { it.copy(closeContacts = remoteList, contactsLoaded = true) }
-                    contactsStore.saveContacts(remoteList)
+        if (contactsFlow != null) {
+            remoteContactsJob = scope.launch {
+                contactsFlow.collect { remoteList ->
+                    if (remoteList != _uiState.value.closeContacts) {
+                        _uiState.update { it.copy(closeContacts = remoteList, contactsLoaded = true) }
+                        contactsStore.saveContacts(remoteList)
+                    }
+                }
+            }
+        }
+
+        pairingGateway?.let { pGateway ->
+            incomingPairingJob?.cancel()
+            incomingPairingJob = scope.launch {
+                pGateway.observeIncomingPairingRequests(elderlyId).collect { requests ->
+                    val prevIds = _uiState.value.incomingPairingRequests.map { it.requestId }.toSet()
+                    _uiState.update { it.copy(incomingPairingRequests = requests) }
+                    requests.firstOrNull { it.requestId !in prevIds }?.let { newest ->
+                        appContext?.let { ctx ->
+                            SaathiNotificationManager.showNotification(
+                                context = ctx,
+                                channelId = SaathiNotificationChannels.PAIRING_REQUESTS,
+                                title = "New Family Request",
+                                body = "${newest.familyName} wants to connect to your Saathi.",
+                                highPriority = true
+                            )
+                        }
+                    }
+                }
+            }
+
+            linkedFamilyMembersJob?.cancel()
+            linkedFamilyMembersJob = scope.launch {
+                pGateway.observeLinkedFamilyMembers(elderlyId).collect { members ->
+                    _uiState.update { it.copy(linkedFamilyMembers = members) }
+                }
+            }
+        }
+
+        emergencyGateway?.let { eGateway ->
+            remoteEmergencyAlertsJob?.cancel()
+            remoteEmergencyAlertsJob = scope.launch {
+                eGateway.observeEmergencyAlerts(elderlyId).collect { docs ->
+                    val prevActiveIds = _uiState.value.remoteEmergencyAlerts
+                        .filter { it.status != "resolved" }
+                        .map { it.alertId }
+                        .toSet()
+                    val mapped = docs.map { doc ->
+                        val ts = if (doc.timestampMillis > 0L) {
+                            java.text.SimpleDateFormat("dd MMM, h:mm a", java.util.Locale.getDefault())
+                                .format(java.util.Date(doc.timestampMillis))
+                        } else {
+                            "Just now"
+                        }
+                        val sentSummary = doc.recipientStatuses.joinToString(", ") {
+                            "${it.contactName}: ${it.status}"
+                        }
+                        EmergencyAlert(
+                            id = doc.alertId,
+                            title = if (doc.status == "resolved") "SOS Alert resolved" else "🚨 SOS Emergency Alert",
+                            detail = buildString {
+                                if (doc.locationUrl.isNotBlank()) append("Location: ${doc.locationUrl}")
+                                if (sentSummary.isNotBlank()) {
+                                    if (isNotEmpty()) append("\n")
+                                    append("SMS: $sentSummary")
+                                }
+                            }.ifBlank { "Emergency alert recorded." },
+                            timestamp = ts,
+                            isResolved = doc.status == "resolved",
+                            isCritical = doc.status != "resolved"
+                        )
+                    }
+                    _uiState.update { state ->
+                        if (mapped.isNotEmpty()) {
+                            state.copy(remoteEmergencyAlerts = docs, emergencyAlerts = mapped)
+                        } else {
+                            state.copy(remoteEmergencyAlerts = docs)
+                        }
+                    }
+                    if (_uiState.value.selectedRole == UserRole.FAMILY) {
+                        val newCritical = docs.firstOrNull {
+                            it.status != "resolved" && it.alertId !in prevActiveIds
+                        }
+                        if (newCritical != null) {
+                            appContext?.let { ctx ->
+                                SaathiNotificationManager.showNotification(
+                                    context = ctx,
+                                    channelId = SaathiNotificationChannels.EMERGENCY_ALERTS,
+                                    title = "🚨 SOS Alert from ${_uiState.value.remoteConfig.elderlyName}",
+                                    body = newCritical.locationUrl.ifBlank {
+                                        "Emergency SOS triggered. Open Saathi immediately."
+                                    },
+                                    highPriority = true
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -501,7 +991,11 @@ class SaathiViewModel(
         }
         scope.launch {
             prefsGateway?.saveConfig(nextConfig)
-            remoteSync?.pushElderlyConfig(nextConfig, updatedBy)
+            if (elderlyGateway != null) {
+                elderlyGateway.updateSettings(nextConfig, updatedBy)
+            } else {
+                remoteSync?.pushElderlyConfig(nextConfig, updatedBy)
+            }
         }
     }
 
@@ -604,7 +1098,11 @@ class SaathiViewModel(
         val elderlyId = _uiState.value.remoteConfig.elderlyId
         scope.launch {
             contactsStore.saveContacts(updatedList)
-            remoteSync?.pushContacts(elderlyId, updatedList)
+            if (elderlyGateway != null) {
+                elderlyGateway.syncCloseContacts(elderlyId, updatedList)
+            } else {
+                remoteSync?.pushContacts(elderlyId, updatedList)
+            }
         }
         return ContactSaveResult.Success
     }
@@ -625,7 +1123,11 @@ class SaathiViewModel(
         val elderlyId = _uiState.value.remoteConfig.elderlyId
         scope.launch {
             contactsStore.saveContacts(updated)
-            remoteSync?.pushContacts(elderlyId, updated)
+            if (elderlyGateway != null) {
+                elderlyGateway.syncCloseContacts(elderlyId, updated)
+            } else {
+                remoteSync?.pushContacts(elderlyId, updated)
+            }
         }
     }
 
@@ -714,8 +1216,10 @@ class SaathiViewModel(
             )
         }
 
+        val alertDocId = "sos-${System.currentTimeMillis()}"
+        activeEmergencyAlertId = alertDocId
         val sosAlert = EmergencyAlert(
-            id = "sos-${System.currentTimeMillis()}",
+            id = alertDocId,
             title = "SOS Emergency Alert Triggered",
             detail = "${currentState.elderlyProfile.honorificName} triggered SOS to ${recipients.size} close contact(s).",
             timestamp = "Today, $nowTime",
@@ -738,6 +1242,16 @@ class SaathiViewModel(
                 sosRecipientStatuses = pendingStatuses,
                 navigateToSosStatusTick = state.navigateToSosStatusTick + 1,
                 emergencyAlerts = listOf(sosAlert) + withoutOldActiveSos
+            )
+        }
+
+        val alertOwnerUid = currentState.currentUser?.uid ?: currentState.remoteConfig.elderlyId
+        scope.launch {
+            emergencyGateway?.recordEmergencyAlert(
+                alertId = alertDocId,
+                elderlyUid = alertOwnerUid,
+                locationState = _uiState.value.sosLocationState,
+                recipientStatuses = pendingStatuses
             )
         }
 
@@ -795,6 +1309,18 @@ class SaathiViewModel(
                     sosRecipientStatuses = updatedStatuses
                 )
             }
+
+            val overallStatus = if (updatedStatuses.any { it.status != SmsDeliveryStatus.FAILED }) {
+                "sending"
+            } else {
+                "failed"
+            }
+            emergencyGateway?.updateEmergencyAlertProgress(
+                alertId = alertDocId,
+                locationState = locationResult,
+                status = overallStatus,
+                recipientStatuses = updatedStatuses
+            )
         }
     }
 
@@ -954,11 +1480,38 @@ class SaathiViewModel(
             }
             state.copy(sosRecipientStatuses = updated)
         }
+
+        val alertId = activeEmergencyAlertId
+        val eGateway = emergencyGateway
+        if (alertId != null && eGateway != null) {
+            val latest = _uiState.value
+            val overallStatus = when {
+                latest.sosRecipientStatuses.any {
+                    it.status == SmsDeliveryStatus.SENT || it.status == SmsDeliveryStatus.DELIVERED
+                } -> "sent"
+                latest.sosRecipientStatuses.all { it.status == SmsDeliveryStatus.FAILED } -> "failed"
+                else -> "sending"
+            }
+            scope.launch {
+                eGateway.updateEmergencyAlertProgress(
+                    alertId = alertId,
+                    locationState = latest.sosLocationState,
+                    status = overallStatus,
+                    recipientStatuses = latest.sosRecipientStatuses
+                )
+            }
+        }
     }
 
     fun markSosSafeAndFinish() {
         countdownJob?.cancel()
         sosDispatchJob?.cancel()
+        val resolvedId = activeEmergencyAlertId
+        activeEmergencyAlertId = null
+        val uid = _uiState.value.currentUser?.uid ?: _uiState.value.remoteConfig.elderlyId
+        if (resolvedId != null && emergencyGateway != null) {
+            scope.launch { emergencyGateway.resolveEmergencyAlert(resolvedId, uid) }
+        }
         _uiState.update { state ->
             val resolvedAlerts = state.emergencyAlerts.map { alert ->
                 if (alert.isCritical && !alert.isResolved) {
@@ -1060,6 +1613,10 @@ class SaathiViewModel(
                 }
             )
         }
+        val uid = _uiState.value.currentUser?.uid ?: _uiState.value.remoteConfig.elderlyId
+        scope.launch {
+            emergencyGateway?.resolveEmergencyAlert(alertId, uid)
+        }
     }
 
     fun showStatusBanner(message: String) {
@@ -1086,12 +1643,18 @@ class SaathiViewModel(
                     val appContext = context.applicationContext
                     val repo = DataStoreCloseContactsRepository(appContext)
                     val prefs = DataStoreSaathiPreferences(appContext)
+                    val backendClient = FirebaseBackendClient(appContext)
                     val firebaseRepo = FirebaseRemoteSyncRepository(appContext)
                     val locationProvider = SosLocationProvider(appContext)
                     return SaathiViewModel(
                         contactsStore = repo,
                         prefsGateway = prefs,
                         remoteSync = firebaseRepo,
+                        authGateway = FirebaseAuthRepository(backendClient),
+                        pairingGateway = FirebasePairingRepository(backendClient),
+                        familyGateway = FirebaseFamilyManagementRepository(backendClient),
+                        elderlyGateway = FirebaseElderlyProfileRepository(backendClient),
+                        emergencyGateway = FirebaseEmergencyRepository(backendClient),
                         locationProvider = locationProvider,
                         appContext = appContext,
                         photoCopier = repo::copyPhotoToAppStorage,

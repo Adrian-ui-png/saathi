@@ -1,8 +1,19 @@
 package com.saathi.app
 
+import com.saathi.app.authentication.AuthGateway
+import com.saathi.app.authentication.AuthOutcome
 import com.saathi.app.data.CloseContactsStore
 import com.saathi.app.data.ContactValidator
 import com.saathi.app.data.SaathiPreferencesGateway
+import com.saathi.app.data.models.BackendUserRole
+import com.saathi.app.data.models.EmergencyAlertDocument
+import com.saathi.app.data.models.FamilyMemberLink
+import com.saathi.app.data.models.FamilyMemberPermissions
+import com.saathi.app.data.models.GeneratedPairingCode
+import com.saathi.app.data.models.PairingRequest
+import com.saathi.app.data.models.PairingRequestStatus
+import com.saathi.app.data.models.UserAccount
+import com.saathi.app.emergency.EmergencyBackendGateway
 import com.saathi.app.firebase.AuthSessionResult
 import com.saathi.app.firebase.RemoteSyncGateway
 import com.saathi.app.model.AppLanguage
@@ -16,7 +27,10 @@ import com.saathi.app.model.SmsDeliveryStatus
 import com.saathi.app.model.SosLocationState
 import com.saathi.app.model.SosLocationStatus
 import com.saathi.app.model.SosPhase
+import com.saathi.app.model.SosRecipientStatus
 import com.saathi.app.model.UserRole
+import com.saathi.app.pairing.PairingActionResult
+import com.saathi.app.pairing.PairingGateway
 import com.saathi.app.sos.SosSmsSender
 import com.saathi.app.state.ContactSaveResult
 import com.saathi.app.state.SaathiViewModel
@@ -100,17 +114,148 @@ private class FakeRemoteSyncGateway(
     override fun signOut() {}
 }
 
+private class FakeAuthGateway : AuthGateway {
+    override val isCloudConfigured: Boolean = true
+    var activeAccount: UserAccount? = null
+    var signedOutCount = 0
+
+    override fun currentUid(): String? = activeAccount?.uid
+
+    override suspend fun registerAccount(
+        name: String,
+        email: String,
+        password: String,
+        role: BackendUserRole
+    ): AuthOutcome {
+        val acc = UserAccount(
+            uid = if (role == BackendUserRole.ELDERLY) "elder-uid-1" else "family-uid-1",
+            name = name,
+            email = email,
+            role = role
+        )
+        activeAccount = acc
+        return AuthOutcome.Success(acc)
+    }
+
+    override suspend fun loginAccount(
+        email: String,
+        password: String,
+        expectedRole: BackendUserRole
+    ): AuthOutcome {
+        val existing = activeAccount
+            ?: return AuthOutcome.Error("Not registered")
+        if (existing.role != expectedRole) {
+            return AuthOutcome.Error("Role mismatch")
+        }
+        return AuthOutcome.Success(existing)
+    }
+
+    override suspend fun restoreSignedInAccount(): UserAccount? = activeAccount
+    override suspend fun syncFcmToken(token: String?) {}
+    override fun logout() {
+        signedOutCount++
+        activeAccount = null
+    }
+}
+
+private class FakePairingGateway : PairingGateway {
+    val incomingRequestsFlow = MutableStateFlow<List<PairingRequest>>(emptyList())
+    val submittedRequestsFlow = MutableStateFlow<List<PairingRequest>>(emptyList())
+    val linkedMembersFlow = MutableStateFlow<List<FamilyMemberLink>>(emptyList())
+    var lastSubmittedCode: String? = null
+    val responses = mutableListOf<Pair<String, Boolean>>()
+
+    override suspend fun generatePairingCode(): PairingActionResult<GeneratedPairingCode> =
+        PairingActionResult.Success(
+            GeneratedPairingCode(
+                code = "48291057",
+                expiresAtMillis = System.currentTimeMillis() + 600_000L,
+                ttlSeconds = 600
+            )
+        )
+
+    override suspend fun submitPairingRequest(
+        code: String,
+        relationship: ContactRelationship
+    ): PairingActionResult<String> {
+        lastSubmittedCode = code
+        return PairingActionResult.Success("req-100")
+    }
+
+    override suspend fun respondToPairingRequest(
+        requestId: String,
+        approve: Boolean,
+        permissions: FamilyMemberPermissions
+    ): PairingActionResult<PairingRequestStatus> {
+        responses.add(requestId to approve)
+        incomingRequestsFlow.value = incomingRequestsFlow.value.filterNot { it.requestId == requestId }
+        return PairingActionResult.Success(
+            if (approve) PairingRequestStatus.APPROVED else PairingRequestStatus.REJECTED
+        )
+    }
+
+    override suspend fun revokeFamilyMember(elderlyUid: String, familyUid: String): PairingActionResult<Unit> =
+        PairingActionResult.Success(Unit)
+
+    override fun observeIncomingPairingRequests(elderlyUid: String): Flow<List<PairingRequest>> =
+        incomingRequestsFlow
+
+    override fun observeSubmittedPairingRequests(familyUid: String): Flow<List<PairingRequest>> =
+        submittedRequestsFlow
+
+    override fun observeLinkedFamilyMembers(elderlyUid: String): Flow<List<FamilyMemberLink>> =
+        linkedMembersFlow
+}
+
+private class FakeEmergencyGateway : EmergencyBackendGateway {
+    val recordedAlerts = mutableListOf<String>()
+    val progressStatuses = mutableListOf<String>()
+    val resolvedAlerts = mutableListOf<String>()
+    val alertsFlow = MutableStateFlow<List<EmergencyAlertDocument>>(emptyList())
+
+    override suspend fun recordEmergencyAlert(
+        alertId: String,
+        elderlyUid: String,
+        locationState: SosLocationState,
+        recipientStatuses: List<SosRecipientStatus>
+    ) {
+        recordedAlerts.add(alertId)
+    }
+
+    override suspend fun updateEmergencyAlertProgress(
+        alertId: String,
+        locationState: SosLocationState,
+        status: String,
+        recipientStatuses: List<SosRecipientStatus>
+    ) {
+        progressStatuses.add(status)
+    }
+
+    override suspend fun resolveEmergencyAlert(alertId: String, resolvedByUid: String) {
+        resolvedAlerts.add(alertId)
+    }
+
+    override fun observeEmergencyAlerts(elderlyUid: String): Flow<List<EmergencyAlertDocument>> =
+        alertsFlow
+}
+
 class SaathiViewModelTest {
 
     private fun createViewModel(
         initial: List<CloseContact> = emptyList(),
         prefsGateway: SaathiPreferencesGateway? = null,
-        remoteSync: RemoteSyncGateway? = null
+        remoteSync: RemoteSyncGateway? = null,
+        authGateway: AuthGateway? = null,
+        pairingGateway: PairingGateway? = null,
+        emergencyGateway: EmergencyBackendGateway? = null
     ): SaathiViewModel =
         SaathiViewModel(
             contactsStore = FakeCloseContactsStore(initial),
             prefsGateway = prefsGateway,
             remoteSync = remoteSync,
+            authGateway = authGateway,
+            pairingGateway = pairingGateway,
+            emergencyGateway = emergencyGateway,
             customScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         )
 
@@ -386,5 +531,94 @@ class SaathiViewModelTest {
         vm.activateSosEmergency()
         assertFalse(vm.uiState.value.sosHasNoContactsError)
         assertEquals(2, vm.uiState.value.sosRecipientStatuses.size)
+    }
+
+    @Test
+    fun authFlow_registersElderlyAndFamilyRolesAndHandlesSignOut() {
+        val auth = FakeAuthGateway()
+        val vm = createViewModel(authGateway = auth)
+
+        var entered = false
+        vm.authenticateWithCredentials(
+            role = UserRole.SENIOR,
+            createAccount = true,
+            name = "Ramesh Sharma",
+            email = "ramesh@saathi.in",
+            password = "password123"
+        ) {
+            entered = true
+        }
+
+        assertTrue(entered)
+        assertEquals(BackendUserRole.ELDERLY, vm.uiState.value.currentUser?.role)
+        assertEquals("elder-uid-1", vm.uiState.value.remoteConfig.elderlyId)
+
+        // Role mismatch check on login
+        var wrongEntered = false
+        vm.authenticateWithCredentials(
+            role = UserRole.FAMILY,
+            createAccount = false,
+            name = "Ramesh",
+            email = "ramesh@saathi.in",
+            password = "password123"
+        ) {
+            wrongEntered = true
+        }
+        assertFalse(wrongEntered)
+        assertEquals("Role mismatch", vm.uiState.value.authErrorMessage)
+
+        vm.signOutSession()
+        assertEquals(1, auth.signedOutCount)
+        assertEquals(null, vm.uiState.value.currentUser)
+    }
+
+    @Test
+    fun pairingFlow_generatesCodeSubmitsRequestAndApprovesLink() {
+        val pairing = FakePairingGateway()
+        val sync = FakeRemoteSyncGateway()
+        val vm = createViewModel(remoteSync = sync, pairingGateway = pairing)
+
+        vm.generateNewPairingCode()
+        assertEquals("48291057", vm.uiState.value.generatedPairingCode?.code)
+        assertTrue(vm.uiState.value.pairingCodeRemainingSeconds in 595..600)
+        vm.clearPairingStatus()
+        vm.cancelSosCountdown()
+
+        vm.submitPairingRequest("4829 1057", ContactRelationship.SON)
+        assertEquals("48291057", pairing.lastSubmittedCode)
+
+        vm.startRealtimeListeners("elder-uid-1")
+        pairing.incomingRequestsFlow.value = listOf(
+            PairingRequest(
+                requestId = "req-100",
+                elderlyUid = "elder-uid-1",
+                familyUid = "family-uid-1",
+                familyName = "Aarav",
+                relationship = ContactRelationship.SON
+            )
+        )
+        assertEquals(1, vm.uiState.value.incomingPairingRequests.size)
+
+        vm.respondToPairingRequest("req-100", approve = true)
+        assertEquals(listOf("req-100" to true), pairing.responses)
+        assertTrue(vm.uiState.value.incomingPairingRequests.isEmpty())
+        vm.signOutSession()
+    }
+
+    @Test
+    fun sosEmergency_recordsAndResolvesAlertInBackend() {
+        val emergency = FakeEmergencyGateway()
+        val contacts = listOf(
+            CloseContact("c1", "Aarav Son", "+91 98450 11234", ContactRelationship.SON)
+        )
+        val vm = createViewModel(initial = contacts, emergencyGateway = emergency)
+
+        vm.activateSosEmergency()
+        assertEquals(1, emergency.recordedAlerts.size)
+        assertEquals(1, emergency.progressStatuses.size)
+
+        vm.markSosSafeAndFinish()
+        assertEquals(1, emergency.resolvedAlerts.size)
+        assertEquals(emergency.recordedAlerts.first(), emergency.resolvedAlerts.first())
     }
 }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -42,6 +45,8 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,12 +70,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saathi.app.R
+import com.saathi.app.data.models.PairingRequestStatus
+import com.saathi.app.model.ContactRelationship
 import com.saathi.app.model.EmergencyAlert
 import com.saathi.app.state.SaathiUiState
 import com.saathi.app.ui.components.ContactAvatarCircle
@@ -113,6 +121,8 @@ fun FamilyDashboardScreen(
     onOpenManageFather: () -> Unit,
     onOpenCloseContacts: () -> Unit,
     onLinkPairingCode: (String) -> Unit,
+    onSubmitPairingRequest: (String, ContactRelationship) -> Unit = { code, _ -> onLinkPairingCode(code) },
+    onSelectElderlyProfile: (String) -> Unit = {},
     onToggleLargeText: () -> Unit,
     onToggleAutoCheckLinks: () -> Unit,
     onToggleDailyReminder: () -> Unit,
@@ -175,6 +185,7 @@ fun FamilyDashboardScreen(
             when (selectedTab) {
                 FamilyTab.HOME -> FamilyHomeTabContent(
                     state = state,
+                    onSelectElderlyProfile = onSelectElderlyProfile,
                     onFatherCardClick = onOpenManageFather,
                     onLocationClick = { subPage = FamilySubPage.LOCATION },
                     onAlertsClick = { subPage = FamilySubPage.ALERTS },
@@ -188,7 +199,7 @@ fun FamilyDashboardScreen(
                 FamilyTab.SETTINGS -> FamilySettingsTabContent(
                     state = state,
                     onOpenManageFather = onOpenManageFather,
-                    onLinkPairingCode = onLinkPairingCode,
+                    onSubmitPairingRequest = onSubmitPairingRequest,
                     onToggleLargeText = onToggleLargeText,
                     onToggleAutoCheckLinks = onToggleAutoCheckLinks,
                     onToggleDailyReminder = onToggleDailyReminder,
@@ -201,9 +212,11 @@ fun FamilyDashboardScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FamilyHomeTabContent(
     state: SaathiUiState,
+    onSelectElderlyProfile: (String) -> Unit,
     onFatherCardClick: () -> Unit,
     onLocationClick: () -> Unit,
     onAlertsClick: () -> Unit,
@@ -247,6 +260,43 @@ private fun FamilyHomeTabContent(
                         tint = DeepTeal,
                         modifier = Modifier.size(26.dp)
                     )
+                }
+            }
+        }
+
+        // Multi-senior switcher when family member manages multiple connected elderly profiles
+        if (state.linkedElderlyProfiles.size > 1) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.pairing_manage_profiles),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    state.linkedElderlyProfiles.forEach { profile ->
+                        val selected = profile.elderlyId == state.remoteConfig.elderlyId
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectElderlyProfile(profile.elderlyId) },
+                            label = {
+                                Text(
+                                    text = profile.elderlyName.ifBlank { profile.honorificName },
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DeepTealContainer,
+                                selectedLabelColor = DeepTeal
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -781,11 +831,12 @@ private fun FamilyHistoryTabContent(state: SaathiUiState) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FamilySettingsTabContent(
     state: SaathiUiState,
     onOpenManageFather: () -> Unit,
-    onLinkPairingCode: (String) -> Unit,
+    onSubmitPairingRequest: (String, ContactRelationship) -> Unit,
     onToggleLargeText: () -> Unit,
     onToggleAutoCheckLinks: () -> Unit,
     onToggleDailyReminder: () -> Unit,
@@ -793,7 +844,8 @@ private fun FamilySettingsTabContent(
     onOpenDigitalGuard: () -> Unit,
     onSwitchRole: () -> Unit
 ) {
-    var pairingCodeInput by remember { mutableStateOf(state.remoteConfig.pairingCode) }
+    var pairingCodeInput by remember { mutableStateOf(state.familyPairingCode) }
+    var selectedRelationship by remember { mutableStateOf(ContactRelationship.SON) }
 
     Column(
         modifier = Modifier
@@ -814,18 +866,19 @@ private fun FamilySettingsTabContent(
             onClick = onOpenManageFather,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .heightIn(min = 56.dp),
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
         ) {
             Text(
                 text = stringResource(R.string.family_manage_father_cta),
                 color = Color.White,
+                textAlign = TextAlign.Center,
                 fontWeight = FontWeight.Bold
             )
         }
 
-        // Secure Pairing Card
+        // Secure 8-Digit Pairing Request Card
         SaathiSurfaceCard(
             contentPadding = PaddingValues(16.dp),
             modifier = Modifier.fillMaxWidth()
@@ -840,27 +893,103 @@ private fun FamilySettingsTabContent(
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
                 value = pairingCodeInput,
-                onValueChange = { pairingCodeInput = it },
-                label = { Text(stringResource(R.string.family_pair_hint)) },
+                onValueChange = { raw ->
+                    val filtered = raw.filter { it.isDigit() || it.isLetter() || it == '-' }.take(12)
+                    pairingCodeInput = filtered
+                },
+                label = { Text(stringResource(R.string.pairing_enter_8_digit)) },
+                placeholder = { Text("12345678") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ContactRelationship.entries.forEach { rel ->
+                    val selected = selectedRelationship == rel
+                    FilterChip(
+                        selected = selected,
+                        onClick = { selectedRelationship = rel },
+                        label = {
+                            Text(
+                                text = rel.localizedLabel(),
+                                maxLines = 1,
+                                softWrap = false,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = DeepTealContainer,
+                            selectedLabelColor = DeepTeal
+                        )
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
             Button(
-                onClick = { onLinkPairingCode(pairingCodeInput) },
-                modifier = Modifier.fillMaxWidth(),
+                onClick = { onSubmitPairingRequest(pairingCodeInput, selectedRelationship) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp),
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
             ) {
-                Text(stringResource(R.string.family_pair_button), color = Color.White)
+                Text(
+                    text = stringResource(R.string.pairing_send_request),
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.Bold
+                )
             }
             if (state.pairingStatusMessage != null) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = state.pairingStatusMessage,
                     style = MaterialTheme.typography.bodySmall.copy(color = DeepTeal)
                 )
+            }
+
+            if (state.submittedPairingRequests.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                state.submittedPairingRequests.take(3).forEach { req ->
+                    val (bg, fg, statusText) = when (req.status) {
+                        PairingRequestStatus.PENDING -> Triple(
+                            WarmAmberBg,
+                            WarmAmberAccent,
+                            stringResource(R.string.pairing_waiting_approval)
+                        )
+                        PairingRequestStatus.APPROVED -> Triple(
+                            SafeGreenBg,
+                            SafeGreenAccent,
+                            stringResource(R.string.pairing_approved_status)
+                        )
+                        PairingRequestStatus.REJECTED, PairingRequestStatus.EXPIRED -> Triple(
+                            WarmAmberBg,
+                            EmergencyRed,
+                            stringResource(R.string.pairing_rejected_status)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(bg)
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = fg,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                    }
+                }
             }
         }
 

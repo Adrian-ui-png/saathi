@@ -245,4 +245,30 @@
     <string name="family_sos_instant">Instant</string>
     <string name="family_sos_seconds">%1$d sec</string>
     <string name="family_remote_setup_note">Changes sync automatically to father\'s Saathi.</string>
+
+    <!-- Authentication & Secure 8-Digit Pairing -->
+    <string name="auth_full_name">Full Name</string>
+    <string name="auth_email">Email Address</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_create_account">Create Account</string>
+    <string name="auth_sign_in">Sign In</string>
+    <string name="auth_switch_to_register">New user? Create account</string>
+    <string name="auth_switch_to_login">Already have an account? Sign in</string>
+    <string name="pairing_section_title">Family Pairing</string>
+    <string name="pairing_generate_code">Generate 8-Digit Pairing Code</string>
+    <string name="pairing_expires_in">Expires in %1$s</string>
+    <string name="pairing_share_hint">Share this 8-digit code with your family member. It stays valid for 10 minutes.</string>
+    <string name="pairing_pending_requests">Pending Connection Requests</string>
+    <string name="pairing_wants_to_connect">%1$s (%2$s) wants to connect to your Saathi.</string>
+    <string name="pairing_approve">Approve</string>
+    <string name="pairing_reject">Reject</string>
+    <string name="pairing_linked_family">Connected Family Members (%1$d)</string>
+    <string name="pairing_no_family_yet">No family member connected yet.</string>
+    <string name="pairing_remove">Remove</string>
+    <string name="pairing_enter_8_digit">8-Digit Pairing Code</string>
+    <string name="pairing_send_request">Send Pairing Request</string>
+    <string name="pairing_waiting_approval">Pending Approval — Ask parent to tap Approve on their phone.</string>
+    <string name="pairing_approved_status">Approved &amp; Connected</string>
+    <string name="pairing_rejected_status">Declined</string>
+    <string name="pairing_manage_profiles">Connected Seniors</string>
 </resources>

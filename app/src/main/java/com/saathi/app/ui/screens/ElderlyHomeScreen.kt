@@ -70,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,6 +110,7 @@ import com.saathi.app.ui.theme.CardWhite
 import com.saathi.app.ui.theme.CreamBackground
 import com.saathi.app.ui.theme.DeepTeal
 import com.saathi.app.ui.theme.DeepTealContainer
+import com.saathi.app.ui.theme.EmergencyRed
 import com.saathi.app.ui.theme.LightBlue
 import com.saathi.app.ui.theme.LightBlueAccent
 import com.saathi.app.ui.theme.SaathiTheme
@@ -145,6 +147,9 @@ fun ElderlyHomeScreen(
     onToggleAutoCheckLinks: () -> Unit,
     onToggleDailyReminder: () -> Unit,
     onToggleLocationSharing: () -> Unit,
+    onGeneratePairingCode: () -> Unit = {},
+    onRespondToPairingRequest: (String, Boolean) -> Unit = { _, _ -> },
+    onRevokeFamilyMember: (String) -> Unit = {},
     onSwitchRole: () -> Unit,
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier
@@ -262,6 +267,7 @@ fun ElderlyHomeScreen(
                     onDailyCheckIn = onDailyCheckIn,
                     onRequestAssistance = onRequestAssistance,
                     onDismissFamilyUpdatedBanner = onDismissFamilyUpdatedBanner,
+                    onRespondToPairingRequest = onRespondToPairingRequest,
                     onSetDefaultLauncher = onSetDefaultLauncher
                 )
 
@@ -282,6 +288,9 @@ fun ElderlyHomeScreen(
                     onToggleAutoCheckLinks = onToggleAutoCheckLinks,
                     onToggleDailyReminder = onToggleDailyReminder,
                     onToggleLocationSharing = onToggleLocationSharing,
+                    onGeneratePairingCode = onGeneratePairingCode,
+                    onRespondToPairingRequest = onRespondToPairingRequest,
+                    onRevokeFamilyMember = onRevokeFamilyMember,
                     onSwitchRole = onSwitchRole
                 )
             }
@@ -418,6 +427,7 @@ private fun SeniorHomeTabContent(
     onDailyCheckIn: () -> Unit,
     onRequestAssistance: () -> Unit,
     onDismissFamilyUpdatedBanner: () -> Unit,
+    onRespondToPairingRequest: (String, Boolean) -> Unit,
     onSetDefaultLauncher: () -> Unit
 ) {
     val cfg = state.remoteConfig
@@ -498,6 +508,78 @@ private fun SeniorHomeTabContent(
                             tint = TextSecondary,
                             modifier = Modifier.size(18.dp)
                         )
+                    }
+                }
+            }
+        }
+
+        // Incoming family pairing approval card (visible on Home when a family member submits code)
+        if (state.incomingPairingRequests.isNotEmpty()) {
+            state.incomingPairingRequests.forEach { req ->
+                SaathiSurfaceCard(
+                    containerColor = LightBlue.copy(alpha = 0.72f),
+                    borderColor = LightBlueAccent.copy(alpha = 0.45f),
+                    elevation = 3.dp,
+                    contentPadding = PaddingValues(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.pairing_pending_requests),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = LightBlueAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.pairing_wants_to_connect,
+                            req.familyName,
+                            req.relationship.localizedLabel()
+                        ),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { onRespondToPairingRequest(req.requestId, true) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pairing_approve),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { onRespondToPairingRequest(req.requestId, false) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 50.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pairing_reject),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = EmergencyRed,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -992,6 +1074,9 @@ private fun SeniorSettingsTabContent(
     onToggleAutoCheckLinks: () -> Unit,
     onToggleDailyReminder: () -> Unit,
     onToggleLocationSharing: () -> Unit,
+    onGeneratePairingCode: () -> Unit,
+    onRespondToPairingRequest: (String, Boolean) -> Unit,
+    onRevokeFamilyMember: (String) -> Unit,
     onSwitchRole: () -> Unit
 ) {
     val cfg = state.remoteConfig
@@ -1293,14 +1378,191 @@ private fun SeniorSettingsTabContent(
             }
         }
 
-        Text(
-            text = stringResource(R.string.settings_pairing_code_label, cfg.pairingCode),
-            style = MaterialTheme.typography.labelLarge.copy(
-                color = DeepTeal,
-                fontWeight = FontWeight.Bold
-            ),
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
+        // Secure 8-Digit Family Pairing (Code Generator, Pending Approvals & Linked Family)
+        SaathiSurfaceCard(
+            contentPadding = PaddingValues(18.dp),
+            borderColor = DeepTeal.copy(alpha = 0.35f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Groups, contentDescription = null, tint = DeepTeal, modifier = Modifier.size(26.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.pairing_section_title),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val generatedCode = state.generatedPairingCode
+            if (generatedCode != null && state.pairingCodeRemainingSeconds > 0) {
+                val mins = state.pairingCodeRemainingSeconds / 60
+                val secs = state.pairingCodeRemainingSeconds % 60
+                val formattedCode = generatedCode.code.chunked(4).joinToString(" ")
+                val formattedTimer = String.format("%02d:%02d", mins, secs)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(DeepTealContainer)
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = formattedCode,
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                color = DeepTeal,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        StatusPill(
+                            text = stringResource(R.string.pairing_expires_in, formattedTimer),
+                            backgroundColor = Color.White,
+                            contentColor = DeepTeal,
+                            showDot = false
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.pairing_share_hint),
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            Button(
+                onClick = onGeneratePairingCode,
+                enabled = !state.isGeneratingPairingCode,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+            ) {
+                Text(
+                    text = stringResource(R.string.pairing_generate_code),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
+
+            if (state.pairingStatusMessage != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = state.pairingStatusMessage,
+                    style = MaterialTheme.typography.bodySmall.copy(color = EmergencyRed)
+                )
+            }
+
+            if (state.incomingPairingRequests.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = stringResource(R.string.pairing_pending_requests),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                state.incomingPairingRequests.forEach { req ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(LightBlue.copy(alpha = 0.55f))
+                            .padding(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(
+                                    R.string.pairing_wants_to_connect,
+                                    req.familyName,
+                                    req.relationship.localizedLabel()
+                                ),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { onRespondToPairingRequest(req.requestId, true) },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                                ) {
+                                    Text(stringResource(R.string.pairing_approve), color = Color.White)
+                                }
+                                OutlinedButton(
+                                    onClick = { onRespondToPairingRequest(req.requestId, false) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(stringResource(R.string.pairing_reject), color = EmergencyRed)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.pairing_linked_family, state.linkedFamilyMembers.size),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+            if (state.linkedFamilyMembers.isEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.pairing_no_family_yet),
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                )
+            } else {
+                Spacer(modifier = Modifier.height(6.dp))
+                state.linkedFamilyMembers.forEach { member ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = member.familyName,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                            Text(
+                                text = member.relationship.localizedLabel(),
+                                style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                            )
+                        }
+                        TextButton(onClick = { onRevokeFamilyMember(member.familyUid) }) {
+                            Text(stringResource(R.string.pairing_remove), color = EmergencyRed)
+                        }
+                    }
+                }
+            }
+        }
 
         SaathiSurfaceCard(
             onClick = onSwitchRole,

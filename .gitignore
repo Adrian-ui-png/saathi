@@ -58,4 +58,10 @@ captures/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Firebase / Cloud Functions
+functions/node_modules/
+functions/lib/
+.firebase/
+firebase-debug*.log
 .vscode/

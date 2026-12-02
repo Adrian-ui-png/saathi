@@ -148,24 +148,38 @@ fun SaathiNavGraph(
                     val roleArg = backStackEntry.arguments?.getString("role")
                     val role = runCatching { UserRole.valueOf(roleArg ?: "") }
                         .getOrDefault(UserRole.SENIOR)
+                    val isSenior = role == UserRole.SENIOR
 
                     LoginScreen(
                         role = role,
-                        seniorPhone = uiState.seniorPhoneInput,
-                        familyEmail = uiState.familyEmailInput,
-                        familyPassword = uiState.familyPasswordInput,
-                        familyPairingCode = uiState.familyPairingCode,
+                        nameInput = if (isSenior) uiState.seniorName else uiState.familyNameInput,
+                        emailInput = if (isSenior) uiState.seniorEmailInput else uiState.familyEmailInput,
+                        passwordInput = if (isSenior) uiState.seniorPasswordInput else uiState.familyPasswordInput,
                         isAuthenticating = uiState.isAuthenticating,
                         authErrorMessage = uiState.authErrorMessage,
-                        onSeniorPhoneChange = saathiViewModel::updateSeniorPhone,
-                        onFamilyEmailChange = saathiViewModel::updateFamilyEmail,
-                        onFamilyPasswordChange = saathiViewModel::updateFamilyPassword,
-                        onFamilyPairingCodeChange = saathiViewModel::updateFamilyPairingCode,
+                        onNameChange = { value ->
+                            if (isSenior) saathiViewModel.updateSeniorName(value)
+                            else saathiViewModel.updateFamilyName(value)
+                        },
+                        onEmailChange = { value ->
+                            if (isSenior) saathiViewModel.updateSeniorEmail(value)
+                            else saathiViewModel.updateFamilyEmail(value)
+                        },
+                        onPasswordChange = { value ->
+                            if (isSenior) saathiViewModel.updateSeniorPassword(value)
+                            else saathiViewModel.updateFamilyPassword(value)
+                        },
                         onBackClick = { navController.popBackStack() },
                         onLoginSubmit = { createAccount ->
-                            saathiViewModel.authenticateAndEnter(
+                            val currentName = if (isSenior) uiState.seniorName else uiState.familyNameInput
+                            val currentEmail = if (isSenior) uiState.seniorEmailInput else uiState.familyEmailInput
+                            val currentPassword = if (isSenior) uiState.seniorPasswordInput else uiState.familyPasswordInput
+                            saathiViewModel.authenticateWithCredentials(
                                 role = role,
-                                createFamilyAccount = createAccount
+                                createAccount = createAccount,
+                                name = currentName,
+                                email = currentEmail,
+                                password = currentPassword
                             ) {
                                 LauncherHelper.saveRole(context, role)
                                 val destination = if (role == UserRole.SENIOR) {
@@ -232,6 +246,9 @@ fun SaathiNavGraph(
                         onToggleAutoCheckLinks = { saathiViewModel.toggleAutoCheckLinks(UserRole.SENIOR) },
                         onToggleDailyReminder = { saathiViewModel.toggleDailyReminder(UserRole.SENIOR) },
                         onToggleLocationSharing = { saathiViewModel.toggleLocationSharing(UserRole.SENIOR) },
+                        onGeneratePairingCode = saathiViewModel::generateNewPairingCode,
+                        onRespondToPairingRequest = saathiViewModel::respondToPairingRequest,
+                        onRevokeFamilyMember = saathiViewModel::revokeLinkedFamilyMember,
                         onSwitchRole = {
                             LauncherHelper.saveRole(context, null)
                             saathiViewModel.signOutSession()
@@ -300,6 +317,8 @@ fun SaathiNavGraph(
                         onOpenManageFather = { navController.navigate(SaathiRoutes.MANAGE_FATHER) },
                         onOpenCloseContacts = { navController.navigate(SaathiRoutes.CLOSE_CONTACTS) },
                         onLinkPairingCode = saathiViewModel::linkParentByPairingCode,
+                        onSubmitPairingRequest = saathiViewModel::submitPairingRequest,
+                        onSelectElderlyProfile = saathiViewModel::selectManagedElderlyProfile,
                         onToggleLargeText = { saathiViewModel.toggleLargeText(UserRole.FAMILY) },
                         onToggleAutoCheckLinks = { saathiViewModel.toggleAutoCheckLinks(UserRole.FAMILY) },
                         onToggleDailyReminder = { saathiViewModel.toggleDailyReminder(UserRole.FAMILY) },
