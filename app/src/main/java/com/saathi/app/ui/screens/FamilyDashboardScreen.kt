@@ -88,8 +88,16 @@ import java.util.Date
 import java.util.Locale
 import com.saathi.app.R
 import com.saathi.app.data.models.PairingRequestStatus
+import com.saathi.app.model.ActivityEnvironmentPreference
+import com.saathi.app.model.ActivityIntensityPreference
 import com.saathi.app.model.ContactRelationship
 import com.saathi.app.model.EmergencyAlert
+import com.saathi.app.model.FamilyMissionTask
+import com.saathi.app.model.FamilyTaskStatus
+import com.saathi.app.model.InterestCategory
+import com.saathi.app.model.PreferredActivityTime
+import com.saathi.app.model.SocialPreferenceOption
+import com.saathi.app.model.UserRole
 import com.saathi.app.state.SaathiUiState
 import com.saathi.app.ui.components.ContactAvatarCircle
 import com.saathi.app.ui.components.SaathiSurfaceCard
@@ -139,6 +147,8 @@ fun FamilyDashboardScreen(
     onToggleDailyReminder: () -> Unit,
     onToggleLocationSharing: () -> Unit,
     onOpenDigitalGuard: () -> Unit,
+    onOpenEditInterests: () -> Unit = {},
+    onAssignMission: (title: String, scheduledDate: String, scheduledTime: String, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
     onSwitchRole: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -209,6 +219,8 @@ fun FamilyDashboardScreen(
                     onAlertsClick = { subPage = FamilySubPage.ALERTS },
                     onContactsClick = onOpenCloseContacts,
                     onRemoteSetupClick = onOpenManageFather,
+                    onEditInterestsClick = onOpenEditInterests,
+                    onAssignMission = onAssignMission,
                     onSwitchRole = onSwitchRole
                 )
 
@@ -240,6 +252,8 @@ private fun FamilyHomeTabContent(
     onAlertsClick: () -> Unit,
     onContactsClick: () -> Unit,
     onRemoteSetupClick: () -> Unit,
+    onEditInterestsClick: () -> Unit,
+    onAssignMission: (title: String, scheduledDate: String, scheduledTime: String, onSuccess: () -> Unit) -> Unit,
     onSwitchRole: () -> Unit
 ) {
     val activeAlertCount = state.emergencyAlerts.count { !it.isResolved }
@@ -437,6 +451,18 @@ private fun FamilyHomeTabContent(
             )
         }
 
+        // Minimal "Give Grandpa a task" assignment card
+        GiveGrandpaTaskCard(
+            state = state,
+            onAssignMission = onAssignMission
+        )
+
+        // Editable "Grandpa's Interests" Card (Daily Sparks onboarding & management)
+        GrandpaInterestsSummaryCard(
+            state = state,
+            onEditClick = onEditInterestsClick
+        )
+
         // Latest Alert Summary Preview
         val topAlert = state.emergencyAlerts.firstOrNull()
         if (topAlert != null) {
@@ -444,6 +470,320 @@ private fun FamilyHomeTabContent(
                 alert = topAlert,
                 onClick = onAlertsClick
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GiveGrandpaTaskCard(
+    state: SaathiUiState,
+    onAssignMission: (title: String, scheduledDate: String, scheduledTime: String, onSuccess: () -> Unit) -> Unit
+) {
+    var taskDraft by remember { mutableStateOf("") }
+    var isTomorrow by remember { mutableStateOf(false) }
+    var selectedTimeOpt by remember { mutableStateOf("") }
+
+    val todayIso = remember { java.time.LocalDate.now().toString() }
+    val tomorrowIso = remember { java.time.LocalDate.now().plusDays(1).toString() }
+
+    SaathiSurfaceCard(
+        contentPadding = PaddingValues(16.dp),
+        cornerRadius = 22.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = stringResource(R.string.family_give_task_title),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+
+            OutlinedTextField(
+                value = taskDraft,
+                onValueChange = { taskDraft = it.take(140) },
+                placeholder = { Text(stringResource(R.string.family_task_placeholder)) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Compact optional date/time chips
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FilterChip(
+                    selected = !isTomorrow,
+                    onClick = { isTomorrow = false },
+                    label = { Text(stringResource(R.string.family_task_today)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = DeepTealContainer,
+                        selectedLabelColor = DeepTeal
+                    )
+                )
+                FilterChip(
+                    selected = isTomorrow,
+                    onClick = { isTomorrow = true },
+                    label = { Text(stringResource(R.string.family_task_tomorrow)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = DeepTealContainer,
+                        selectedLabelColor = DeepTeal
+                    )
+                )
+                listOf(
+                    "Morning" to R.string.pref_time_morning,
+                    "Evening" to R.string.pref_time_evening
+                ).forEach { (key, resId) ->
+                    val chosen = selectedTimeOpt == key
+                    FilterChip(
+                        selected = chosen,
+                        onClick = { selectedTimeOpt = if (chosen) "" else key },
+                        label = { Text(stringResource(resId)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = DeepTealContainer,
+                            selectedLabelColor = DeepTeal
+                        )
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    val chosenDate = if (isTomorrow) tomorrowIso else todayIso
+                    onAssignMission(taskDraft, chosenDate, selectedTimeOpt) {
+                        taskDraft = ""
+                        selectedTimeOpt = ""
+                        isTomorrow = false
+                    }
+                },
+                enabled = taskDraft.isNotBlank() && !state.isAssigningMission,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = DeepTeal),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+            ) {
+                if (state.isAssigningMission) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(20.dp)
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.family_assign_task_btn),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (!state.missionConfirmationMessage.isNullOrBlank()) {
+                Text(
+                    text = state.missionConfirmationMessage,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = SafeGreenAccent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                )
+            }
+            if (!state.missionActionError.isNullOrBlank()) {
+                Text(
+                    text = state.missionActionError,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = EmergencyRed,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+            }
+
+            if (state.familyMissions.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    state.familyMissions.take(4).forEach { mission ->
+                        FamilyRecentMissionRow(mission = mission, todayIso = todayIso)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FamilyRecentMissionRow(
+    mission: FamilyMissionTask,
+    todayIso: String
+) {
+    val (bg, fg, labelRes) = when (mission.status) {
+        FamilyTaskStatus.COMPLETED -> Triple(SafeGreenBg, SafeGreenAccent, R.string.task_status_done)
+        FamilyTaskStatus.SKIPPED -> Triple(WarmAmberBg, TextSecondary, R.string.task_status_skipped)
+        FamilyTaskStatus.PENDING -> Triple(DeepTealContainer, DeepTeal, R.string.task_status_pending)
+    }
+    val subMeta = buildList {
+        if (mission.scheduledDate.isNotBlank() && mission.scheduledDate != todayIso) {
+            add(mission.scheduledDate)
+        }
+        if (mission.scheduledTimeLabel.isNotBlank()) {
+            add(mission.scheduledTimeLabel)
+        }
+    }.joinToString(" • ")
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(CreamBackground)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = mission.title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            )
+            if (subMeta.isNotBlank()) {
+                Text(
+                    text = subMeta,
+                    style = MaterialTheme.typography.labelSmall.copy(color = TextSecondary)
+                )
+            }
+        }
+        StatusPill(
+            text = stringResource(labelRes),
+            backgroundColor = bg,
+            contentColor = fg,
+            showDot = false
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GrandpaInterestsSummaryCard(
+    state: SaathiUiState,
+    onEditClick: () -> Unit
+) {
+    val cfg = state.remoteConfig
+    val prefs = cfg.toInterestsPreferences()
+    val updatedDateLabel = remember(prefs.interestsUpdatedAtMillis) {
+        if (prefs.interestsUpdatedAtMillis > 0L) {
+            SimpleDateFormat("dd MMM yyyy, h:mm a", Locale.getDefault())
+                .format(Date(prefs.interestsUpdatedAtMillis))
+        } else {
+            null
+        }
+    }
+
+    SaathiSurfaceCard(
+        contentPadding = PaddingValues(18.dp),
+        cornerRadius = 22.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.family_interests_title),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onEditClick,
+                    shape = CircleShape
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (prefs.hasAnyContent || prefs.interestsSetupCompleted) R.string.common_edit
+                            else R.string.family_interests_setup
+                        ),
+                        color = DeepTeal,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (!prefs.hasAnyContent) {
+                Text(
+                    text = stringResource(R.string.family_interests_empty),
+                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                )
+            } else {
+                val resolvedInterestCategories = prefs.interests.mapNotNull { InterestCategory.fromKey(it) }
+                if (resolvedInterestCategories.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        resolvedInterestCategories.take(8).forEach { cat ->
+                            StatusPill(
+                                text = stringResource(cat.labelRes),
+                                backgroundColor = DeepTealContainer,
+                                contentColor = DeepTeal,
+                                showDot = false
+                            )
+                        }
+                    }
+                }
+
+                val socialLabels = prefs.socialPreferences
+                    .mapNotNull { SocialPreferenceOption.fromKey(it) }
+                    .map { stringResource(it.labelRes) }
+                if (socialLabels.isNotEmpty()) {
+                    Text(
+                        text = "${stringResource(R.string.interests_section_social)}: ${socialLabels.joinToString(", ")}",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary)
+                    )
+                }
+
+                val actParts = buildList {
+                    val time = PreferredActivityTime.fromKey(prefs.preferredActivityTime)
+                    if (time != PreferredActivityTime.UNSPECIFIED) add(stringResource(time.labelRes))
+                    val env = ActivityEnvironmentPreference.fromKey(prefs.activityPreference)
+                    if (env != ActivityEnvironmentPreference.UNSPECIFIED) add(stringResource(env.labelRes))
+                    val intensity = ActivityIntensityPreference.fromKey(prefs.activityIntensity)
+                    if (intensity != ActivityIntensityPreference.UNSPECIFIED) add(stringResource(intensity.labelRes))
+                }
+                if (actParts.isNotEmpty()) {
+                    Text(
+                        text = "${stringResource(R.string.interests_section_activity_prefs)}: ${actParts.joinToString(" • ")}",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                    )
+                }
+
+                val avoided = (prefs.dislikedActivities + prefs.activitiesToAvoid).distinct()
+                if (avoided.isNotEmpty()) {
+                    Text(
+                        text = "${stringResource(R.string.interests_dislikes_label)}: ${avoided.joinToString(", ")}",
+                        style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                    )
+                }
+            }
+
+            if (updatedDateLabel != null) {
+                val byRole = if (prefs.interestsUpdatedByRole == UserRole.SENIOR) {
+                    " (${cfg.honorificName})"
+                } else {
+                    ""
+                }
+                Text(
+                    text = stringResource(R.string.family_interests_last_updated, "$updatedDateLabel$byRole"),
+                    style = MaterialTheme.typography.labelMedium.copy(color = TextSecondary)
+                )
+            }
         }
     }
 }

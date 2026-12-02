@@ -8,6 +8,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.google.firebase.auth.FirebaseAuth
 import com.saathi.app.BuildConfig
 import com.saathi.app.model.AppLanguage
+import com.saathi.app.model.ElderlyInterestsPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -48,7 +49,10 @@ interface GeminiSessionConfigProvider {
     suspend fun fetchSessionConfig(
         language: AppLanguage,
         userName: String,
-        contactCount: Int
+        contactCount: Int,
+        interestsPrefs: ElderlyInterestsPreferences = ElderlyInterestsPreferences(),
+        recentMissions: List<String> = emptyList(),
+        familyAssignedMission: String? = null
     ): GeminiTokenFetchResult
 }
 
@@ -101,7 +105,10 @@ class GeminiLiveService(
         fun buildSystemPrompt(
             language: AppLanguage,
             userName: String,
-            contactCount: Int
+            contactCount: Int,
+            interestsPrefs: ElderlyInterestsPreferences = ElderlyInterestsPreferences(),
+            recentMissions: List<String> = emptyList(),
+            familyAssignedMission: String? = null
         ): String {
             val safeName = userName.ifBlank { "Appa/Amma" }
             val langHint = when (language) {
@@ -110,11 +117,47 @@ class GeminiLiveService(
                 AppLanguage.ENGLISH -> "Respond warmly in simple, gentle English. If the user speaks Malayalam or Hindi, switch naturally."
             }
             return buildString {
-                append("You are Saathi, a patient, caring, respectful AI companion for an elderly user named $safeName. ")
+                append("You are Saathi, a patient, caring, respectful AI companion for $safeName. ")
                 append(langHint)
                 append(" Keep sentences short, warm, natural, and easy to follow. ")
-                append("Always use the declared application tools for medications, reminders, mood, sleep, exercise, water intake, daily notes, meditation, breathing exercises, and close contacts ($contactCount available). ")
-                append("Ask for AM or PM if time is unclear, ask which medicine if multiple exist, ask for confirmation before saving changes or marking a dose taken, and only confirm success after the tool returns success.")
+                append("Always use the declared application tools for medications, reminders, mood, sleep, exercise, water intake, daily notes, meditation, breathing exercises, Daily Sparks missions, preference saving, and close contacts ($contactCount available). ")
+                append("Ask for AM or PM if time is unclear, ask which medicine if multiple exist, ask for confirmation before saving changes or marking a dose taken, and only confirm success after the tool returns success. ")
+                append("DAILY SPARKS RULES: Never assume someone else is physically present, never invent nearby events or people, never force social interactions, never suggest unsafe exercise, purchases, money transfers, or sharing sensitive info, and always offer to skip or suggest another mission. ")
+                if (interestsPrefs.hasAnyContent) {
+                    if (interestsPrefs.interests.isNotEmpty()) {
+                        append("Known interests: ${interestsPrefs.interests.joinToString(", ")}. ")
+                    }
+                    if (interestsPrefs.socialPreferences.isNotEmpty()) {
+                        append("Social comfort: ${interestsPrefs.socialPreferences.joinToString(", ")}. ")
+                    }
+                    if (interestsPrefs.preferredActivityTime.isNotBlank()) {
+                        append("Preferred time: ${interestsPrefs.preferredActivityTime}. ")
+                    }
+                    if (interestsPrefs.activityPreference.isNotBlank()) {
+                        append("Environment: ${interestsPrefs.activityPreference}. ")
+                    }
+                    if (interestsPrefs.activityIntensity.isNotBlank()) {
+                        append("Intensity: ${interestsPrefs.activityIntensity}. ")
+                    }
+                    if (interestsPrefs.favoriteActivities.isNotEmpty()) {
+                        append("Particular favorites: ${interestsPrefs.favoriteActivities.joinToString(", ")}. ")
+                    }
+                    val avoided = (interestsPrefs.dislikedActivities + interestsPrefs.activitiesToAvoid).distinct()
+                    if (avoided.isNotEmpty()) {
+                        append("NEVER suggest these disliked or avoided activities: ${avoided.joinToString(", ")}. ")
+                    }
+                    if (interestsPrefs.familyNotes.isNotBlank()) {
+                        append("Family personalisation context: ${interestsPrefs.familyNotes}. ")
+                    }
+                    if (!familyAssignedMission.isNullOrBlank()) {
+                        append("Family-assigned mission today: $familyAssignedMission. ")
+                    }
+                    if (recentMissions.isNotEmpty()) {
+                        append("Recent mission IDs already used (do not repeat): ${recentMissions.joinToString(", ")}. ")
+                    }
+                } else {
+                    append("No personal interests have been configured yet—NEVER pretend to know hobbies. Suggest gentle, universally enjoyable low-risk activities via getDailySparkMission, and if they naturally mention something they enjoy, ask permission before calling saveElderlyPreference.")
+                }
             }
         }
 
@@ -250,7 +293,10 @@ class GeminiLiveService(
     override suspend fun fetchSessionConfig(
         language: AppLanguage,
         userName: String,
-        contactCount: Int
+        contactCount: Int,
+        interestsPrefs: ElderlyInterestsPreferences,
+        recentMissions: List<String>,
+        familyAssignedMission: String?
     ): GeminiTokenFetchResult = withContext(Dispatchers.IO) {
         val configured = getConfiguredEndpointOrToken()
         if (configured.isBlank()) {
@@ -260,7 +306,14 @@ class GeminiLiveService(
             )
         }
 
-        val prompt = buildSystemPrompt(language, userName, contactCount)
+        val prompt = buildSystemPrompt(
+            language = language,
+            userName = userName,
+            contactCount = contactCount,
+            interestsPrefs = interestsPrefs,
+            recentMissions = recentMissions,
+            familyAssignedMission = familyAssignedMission
+        )
         val vadConfig = getVadConfig()
 
         if (isRuntimeApiKeyFormat(configured)) {

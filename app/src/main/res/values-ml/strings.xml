@@ -350,4 +350,142 @@
     <string name="wellbeing_source_family">കുടുംബം അപ്‌ഡേറ്റ് ചെയ്തത്</string>
     <string name="wellbeing_notif_on">അലർട്ട് സജ്ജം</string>
     <string name="wellbeing_notif_off">അലർട്ട് ഇല്ല</string>
+
+    <!-- Daily Inspirational Quotes -->
+    <string name="home_thought_for_today">ഇന്നത്തെ ഒരു ചിന്ത</string>
+    <string-array name="daily_inspirational_quotes">
+        <item>ഇന്നലെ പോലും അസൂയപ്പെടുന്നത്ര മനോഹരമാക്കൂ ഇന്നത്തെ ദിവസം.</item>
+        <item>മനോഹരമായ എന്തെങ്കിലും നൽകി ഇന്ന് നിങ്ങളെ അത്ഭുതപ്പെടുത്തട്ടെ.</item>
+        <item>സന്തോഷം എന്നത് കണ്ടെത്തുന്ന ഒന്നല്ല; നാം സ്വയം സൃഷ്ടിക്കുന്നതാണ്.</item>
+        <item>ചെറിയൊരു ദയ ഒരാളുടെ മുഴുവൻ ദിവസവും മാറ്റിമറിക്കും.</item>
+        <item>ഓരോ ദിവസത്തിലും പ്രതീക്ഷയോടെ കാത്തിരിക്കാൻ ചെറിയൊരു നന്മയുണ്ടാകും.</item>
+        <item>ഹൃദ്യമായ ഒരു പുഞ്ചിരി എല്ലാവർക്കും മനസ്സിലാകുന്ന ഭാഷയാണ്.</item>
+        <item>ചുറ്റുമുള്ള ചെറിയ കാര്യങ്ങളോടുള്ള നന്ദിയിൽ നിന്നാണ് നല്ല ദിവസങ്ങൾ തുടങ്ങുന്നത്.</item>
+        <item>നാം പങ്കുവെയ്ക്കുന്ന സ്നേഹവും ദയയും എന്നും നമ്മിലേക്ക് തന്നെ തിരികെ എത്തും.</item>
+        <item>മനോഹരമായ നിമിഷങ്ങൾക്കായി കാത്തിരിക്കുന്ന പുതിയൊരു താളാണ് ഇന്ന്.</item>
+        <item>മറ്റുള്ളവരുമായി പങ്കുവെയ്ക്കുമ്പോൾ സന്തോഷം ഇരട്ടിയായി തിളങ്ങും.</item>
+        <item>ഇന്ന് ചെറിയൊരു വിസ്മയം ശ്രദ്ധിക്കൂ, അത് നിങ്ങളുടെ ആഴ്ച മുഴുവൻ പ്രകാശപൂർണ്ണമാക്കും.</item>
+        <item>സൗഹൃദം സാധാരണ ദിവസങ്ങളെപ്പോലും പ്രിയപ്പെട്ട ഓർമ്മകളാക്കി മാറ്റും.</item>
+        <item>ധൈര്യം പലപ്പോഴും പതിയെ പറയും: നാളെ വീണ്ടും ശ്രമിക്കാം.</item>
+        <item>ഒരു നല്ല ചിരിക്കും ചൂട് ചായയ്ക്കും ദിവസത്തിൽ എപ്പോഴും സമയമുണ്ടാകും.</item>
+        <item>ജീവിതത്തിൽ നാം വിലമതിക്കുന്നതെന്തും നമ്മെ കൂടുതൽ സന്തോഷിപ്പിക്കും.</item>
+        <item>സ്നേഹത്തോടെയുള്ള ഒരു വാക്ക് ആയിരം വിളക്കുകളേക്കാൾ വെളിച്ചം പകരും.</item>
+        <item>ഓരോ പുതിയ പ്രഭാതത്തിനും പിന്നിലെ ശാന്തമായ സംഗീതമാണ് പ്രതീക്ഷ.</item>
+        <item>ഇന്ന് കൗതുകത്തോടെയിരിക്കൂ—പഠിക്കാനും അറിയാനും മനോഹരമായ കാര്യങ്ങൾ ഇനിയുമുണ്ട്.</item>
+        <item>നാം അല്പം വേഗത കുറച്ച് ഇപ്പോഴുള്ള നിമിഷം ആസ്വദിക്കുമ്പോഴാണ് സമാധാനം തുടങ്ങുന്നത്.</item>
+        <item>നന്ദിയുള്ള മനസ്സ് നമുക്കുള്ളതിനെല്ലാം പൂർണ്ണത നൽകുന്നു.</item>
+        <item>ലളിതവും അപ്രതീക്ഷിതവുമായ നിമിഷങ്ങളിൽ നിന്നാണ് ഏറ്റവും നല്ല കഥകൾ പിറക്കുന്നത്.</item>
+        <item>ഇന്ന് ഒരാളെ ഹൃദയം തുറന്ന് അഭിനന്ദിക്കൂ, ആ മുഖത്തെ വെളിച്ചം കാണാം.</item>
+        <item>ഓരോ സൂര്യോദയവും വീണ്ടും തുടങ്ങാനുള്ള സ്നേഹപൂർണ്ണമായ ക്ഷണമാണ്.</item>
+        <item>രണ്ട് സുഹൃത്തുക്കൾക്കിടയിലെ ഏറ്റവും ചെറിയ ദൂരമാണ് ചിരി.</item>
+        <item>ക്ഷമയും സ്നേഹവും ഏത് മഴക്കാല വൈകുന്നേരത്തെയും പ്രകാശമുള്ളതാക്കും.</item>
+        <item>ചെറുതാണെന്ന് തോന്നിയാലും സന്തോഷത്തിന്റെ നിമിഷങ്ങൾ ചേർത്തുവെയ്ക്കൂ.</item>
+        <item>നിങ്ങളുടെ സാന്നിധ്യം ആരുടെയൊക്കെ ദിവസത്തെ പ്രകാശമാനമാക്കുന്നുണ്ടെന്ന് നിങ്ങൾക്കറിയില്ല.</item>
+        <item>ശരിയായ ദിശയിലേക്കുള്ള ചെറിയ ചുവടുകളും നമ്മെ മനോഹരമായ ഇടങ്ങളിലെത്തിക്കും.</item>
+        <item>ഇന്നത്തെ ദിവസത്തിൽ നന്മ തേടിയാൽ നാം അത് തീർച്ചയായും കണ്ടെത്തും.</item>
+        <item>തുറന്ന സംഭാഷണങ്ങളിലും ശാന്തമായ പ്രഭാതങ്ങളിലുമാണ് ജീവിതത്തിന്റെ ഭംഗി.</item>
+        <item>ഇന്നത്തെ ദിവസം ശാന്തതയും നല്ല കൂട്ടുകെട്ടും പുഞ്ചിരിക്കാനുള്ള കാരണങ്ങളും നൽകട്ടെ.</item>
+        <item>മറ്റുള്ളവർക്ക് അല്പം സന്തോഷം നൽകുമ്പോൾ നമുക്ക് അത് ഇരട്ടിയായി ലഭിക്കും.</item>
+        <item>മേഘങ്ങൾ മാറുന്നതിന് മുമ്പേ വെളിച്ചം കാണുന്നതാണ് പ്രതീക്ഷ.</item>
+        <item>നല്ല കൂട്ടുകെട്ടുണ്ടെങ്കിൽ ലളിതമായ ഒരു ഭക്ഷണം പോലും ആഘോഷമാകും.</item>
+        <item>ഇന്ന് സ്വന്തം മനസ്സിനോട് കരുണ കാണിക്കൂ; നിങ്ങൾ മനോഹരമായി മുന്നോട്ട് പോകുന്നു.</item>
+        <item>സ്നേഹത്തോടെ ചെയ്യുന്ന ഓരോ കാര്യവും മറ്റുള്ളവരുടെ ഹൃദയത്തിൽ മായാതെ നിൽക്കും.</item>
+        <item>ഇളം കാറ്റും പാട്ടും ഈ നിമിഷവും ആസ്വദിക്കാൻ ഇന്ന് അല്പസമയം കണ്ടെത്തൂ.</item>
+        <item>പുതിയ കാര്യങ്ങൾ അറിയാനുള്ള കൗതുകം എല്ലാ ദിവസത്തെയും ഉന്മേഷഭരിതമാക്കും.</item>
+        <item>ഊഷ്മളമായ ഓർമ്മകളും സ്നേഹിക്കുന്ന മനുഷ്യരുമാണ് യഥാർത്ഥ സമ്പത്ത്.</item>
+        <item>സന്തോഷത്തോടെയുള്ള ഒരു സുപ്രഭാതം സൗജന്യമായി നൽകാവുന്ന ഏറ്റവും മികച്ച സമ്മാനമാണ്.</item>
+        <item>നല്ല കാര്യങ്ങൾ ഇതിനകം നിങ്ങളിലേക്ക് വരികയാണെന്ന് വിശ്വസിക്കൂ.</item>
+        <item>ഹൃദയത്തിന് സന്തോഷം തോന്നുന്ന ചെറിയൊരു കാര്യം ഇന്ന് തീർച്ചയായും ചെയ്യൂ.</item>
+    </string-array>
+
+    <!-- Daily Sparks: Interests & Preferences Onboarding -->
+    <string name="interests_onboarding_title">നമുക്ക് മുത്തച്ഛനെ അടുത്തറിയാം ❤️</string>
+    <string name="interests_onboarding_desc">ദിവസങ്ങൾ കൂടുതൽ രസകരമാക്കാൻ അദ്ദേഹത്തിന് ഇഷ്ടമുള്ള കാര്യങ്ങൾ സാഥിയോട് പറയൂ.</string>
+    <string name="interests_senior_title">എന്റെ താല്പര്യങ്ങളും ഇഷ്ടങ്ങളും ❤️</string>
+    <string name="interests_senior_desc">സാഥിക്ക് നല്ല പ്രവർത്തനങ്ങൾ നിർദ്ദേശിക്കാൻ നിങ്ങൾക്ക് ഇഷ്ടമുള്ള വിനോദങ്ങൾ തിരഞ്ഞെടുക്കാം.</string>
+    <string name="interests_senior_count">%1$d എണ്ണം തിരഞ്ഞെടുത്തു • മാറ്റാൻ ടാപ്പ് ചെയ്യുക</string>
+    <string name="interests_basic_profile_heading">അടിസ്ഥാന വിവരങ്ങൾ</string>
+    <string name="interests_nickname_label">വിളിക്കുന്ന പേര്</string>
+    <string name="interests_fullname_label">മുഴുവൻ പേര്</string>
+    <string name="interests_section_hobbies">ഇഷ്ടങ്ങളും വിനോദങ്ങളും</string>
+    <string name="interests_section_hobbies_hint">ഇഷ്ടമുള്ളവയെല്ലാം തിരഞ്ഞെടുക്കാം, അറിയാത്തവ ഒഴിവാക്കാം.</string>
+    <string name="interests_section_social">സാമൂഹിക മുൻഗണനകൾ</string>
+    <string name="interests_section_social_hint">ഏതുതരം ഇടപെടലുകളാണ് പൊതുവെ ഇഷ്ടപ്പെടുന്നത്?</string>
+    <string name="interests_section_activity_prefs">പ്രവർത്തന മുൻഗണനകൾ</string>
+    <string name="interests_optional_hint">ചുവടെയുള്ളവ നിർബന്ധമില്ല—അറിയാത്തവ ഒഴിച്ചിടാം.</string>
+    <string name="interests_pref_time_title">ഇഷ്ടപ്പെടുന്ന സമയം</string>
+    <string name="interests_pref_env_title">വീടിനകത്തോ പുറത്തോ?</string>
+    <string name="interests_pref_intensity_title">പ്രവർത്തന തീവ്രത</string>
+    <string name="interests_favorites_label">പ്രത്യേകിച്ച് ഇഷ്ടമുള്ള കാര്യങ്ങൾ</string>
+    <string name="interests_favorites_hint">ഉദാ: പഴയ മലയാളം പാട്ടുകൾ, ചായ നേരത്തെ സംസാരം</string>
+    <string name="interests_dislikes_label">ഇഷ്ടപ്പെടാത്ത കാര്യങ്ങൾ</string>
+    <string name="interests_dislikes_hint">ഉദാ: വലിയ ബഹളമുള്ള കളികൾ</string>
+    <string name="interests_avoid_label">നിർദ്ദേശിക്കാതെ ഒഴിവാക്കേണ്ടവ</string>
+    <string name="interests_avoid_hint">ഉദാ: പടികൾ കയറൽ, രാത്രി വൈകിയുള്ള യാത്ര</string>
+    <string name="interests_anything_else_title">സാഥി അറിയേണ്ട മറ്റെന്തെങ്കിലും ഉണ്ടോ?</string>
+    <string name="interests_privacy_note">പങ്കുവെയ്ക്കാൻ താല്പര്യമുള്ള വിവരങ്ങൾ മാത്രം നൽകുക—അനാവശ്യ മെഡിക്കൽ വിവരങ്ങൾ വേണ്ട.</string>
+    <string name="interests_anything_else_hint">ഉദാ: പഴയ മലയാളം പാട്ടുകൾ ഇഷ്ടമാണ്, രാവിലെ ശാന്തമായിരിക്കാൻ താല്പര്യം…</string>
+    <string name="interests_skip_for_now">ഇപ്പോൾ ഒഴിവാക്കുക</string>
+    <string name="interests_continue">തുടരുക</string>
+    <string name="interests_save_changes">മാറ്റങ്ങൾ സേവ് ചെയ്യുക</string>
+
+    <string name="interest_gardening">തോട്ടപരിപാലനം</string>
+    <string name="interest_music">സംഗീതവും പാട്ടും</string>
+    <string name="interest_cooking">പാചകം</string>
+    <string name="interest_reading">വായന</string>
+    <string name="interest_movies">സിനിമകൾ</string>
+    <string name="interest_walking">നടത്തം</string>
+    <string name="interest_chess_puzzles">ചെസ്സും പസിലുകളും</string>
+    <string name="interest_photography">ഫോട്ടോഗ്രാഫി</string>
+    <string name="interest_sports">കായിക വിനോദങ്ങൾ</string>
+    <string name="interest_spiritual">ആത്മീയ കാര്യങ്ങൾ</string>
+    <string name="interest_teaching">മറ്റുള്ളവരെ പഠിപ്പിക്കൽ</string>
+    <string name="interest_storytelling">കഥപറച്ചിൽ</string>
+    <string name="interest_family_time">കുടുംബത്തോടൊപ്പമുള്ള സമയം</string>
+    <string name="interest_talking">ആളുകളോട് സംസാരിക്കൽ</string>
+    <string name="interest_learning">പുതിയ കാര്യങ്ങൾ പഠിക്കൽ</string>
+    <string name="interest_art_crafts">കലയും കരകൗശലവും</string>
+    <string name="interest_nature">പ്രകൃതി</string>
+    <string name="interest_social">സാമൂഹിക പ്രവർത്തനങ്ങൾ</string>
+
+    <string name="social_new_people">പുതിയ ആളുകളെ പരിചയപ്പെടാൻ ഇഷ്ടം</string>
+    <string name="social_family">കുടുംബാംഗങ്ങളോട് സംസാരിക്കാൻ ഇഷ്ടം</string>
+    <string name="social_neighbors">പരിചിതരായ അയൽക്കാരോടും സുഹൃത്തുക്കളോടും ഇഷ്ടം</string>
+    <string name="social_individual">ഒറ്റയ്ക്കുള്ള വിനോദങ്ങൾ കൂടുതൽ ഇഷ്ടം</string>
+    <string name="social_mixed">കൂട്ടായതും ഒറ്റയ്ക്കുള്ളതുമായവ കലർന്നത് ഇഷ്ടം</string>
+    <string name="social_not_sure">ഉറപ്പില്ല</string>
+
+    <string name="pref_not_specified">വ്യക്തമാക്കിയിട്ടില്ല</string>
+    <string name="pref_time_morning">രാവിലെ</string>
+    <string name="pref_time_afternoon">ഉച്ചയ്ക്ക്</string>
+    <string name="pref_time_evening">വൈകുന്നേരം</string>
+    <string name="pref_time_flexible">എപ്പോൾ വേണമെങ്കിലും</string>
+    <string name="pref_env_indoor">പ്രധാനമായും വീടിനുള്ളിൽ</string>
+    <string name="pref_env_outdoor">ലഘുവായി പുറത്ത്</string>
+    <string name="pref_env_both">അകത്തും പുറത്തും</string>
+    <string name="pref_intensity_relaxed">ശാന്തമായവ</string>
+    <string name="pref_intensity_light">ലഘുവായവ</string>
+    <string name="pref_intensity_moderate">മിതമായ ഉന്മേഷമുള്ളവ</string>
+
+    <string name="family_interests_title">മുത്തച്ഛന്റെ ഇഷ്ടങ്ങൾ</string>
+    <string name="family_interests_setup">സജ്ജമാക്കുക</string>
+    <string name="family_interests_empty">ഇതുവരെ വിവരങ്ങളൊന്നും ചേർത്തിട്ടില്ല. സജ്ജമാക്കാൻ ടാപ്പ് ചെയ്യുക.</string>
+    <string name="family_interests_last_updated">അവസാനം പുതുക്കിയത്: %1$s</string>
+
+    <!-- Family-Assigned Tasks -->
+    <string name="family_give_task_title">മുത്തച്ഛന് ഒരു ടാസ്ക് നൽകുക</string>
+    <string name="family_task_placeholder">മുത്തച്ഛൻ എന്താണ് ചെയ്യേണ്ടത്?</string>
+    <string name="family_task_today">ഇന്ന്</string>
+    <string name="family_task_tomorrow">നാളെ</string>
+    <string name="family_assign_task_btn">ടാസ്ക് നൽകുക</string>
+    <string name="task_status_pending">ബാക്കി</string>
+    <string name="task_status_done">പൂർത്തിയായി</string>
+    <string name="task_status_skipped">ഒഴിവാക്കി</string>
+    <string name="home_todays_tasks_title">ഇന്നത്തെ കാര്യങ്ങൾ</string>
+    <string name="home_tasks_pending_count">%1$d ബാക്കി</string>
+    <string name="home_todays_tasks_empty">എല്ലാം പൂർത്തിയായി! ഇന്നത്തെ ദിവസം സന്തോഷത്തോടെ ആസ്വദിക്കൂ.</string>
+    <string name="task_overdue_label">%1$s മുതൽ</string>
+    <string name="task_upcoming_label">%1$s-ന്</string>
+    <string name="task_action_done">ചെയ്തു</string>
+    <string name="task_action_skip">ഒഴിവാക്കുക</string>
 </resources>

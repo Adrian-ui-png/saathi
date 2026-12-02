@@ -350,4 +350,142 @@
     <string name="wellbeing_source_family">Updated by family member</string>
     <string name="wellbeing_notif_on">Alert set</string>
     <string name="wellbeing_notif_off">No alert</string>
+
+    <!-- Daily Inspirational Quotes -->
+    <string name="home_thought_for_today">A Thought for Today</string>
+    <string-array name="daily_inspirational_quotes">
+        <item>Make today so awesome that yesterday gets jealous.</item>
+        <item>Let today surprise you with something beautiful.</item>
+        <item>Happiness is not something you find. It\'s something you create.</item>
+        <item>A little kindness can change someone\'s entire day.</item>
+        <item>Every day holds a little something worth looking forward to.</item>
+        <item>A warm smile is a language everyone understands.</item>
+        <item>Good days start with gratitude for the small things around us.</item>
+        <item>Kindness always finds its way back to the heart that shares it.</item>
+        <item>Today is a fresh page waiting for bright moments.</item>
+        <item>Joy grows twice as bright when you share it with someone else.</item>
+        <item>Notice one small wonder today, and it will brighten your whole week.</item>
+        <item>Friendship turns ordinary afternoons into favorite memories.</item>
+        <item>Courage often whispers quietly: try again tomorrow.</item>
+        <item>There is always room in the day for a good laugh and a warm cup of tea.</item>
+        <item>What you appreciate in life appreciates right back at you.</item>
+        <item>A gentle word can carry more light than a thousand bright lamps.</item>
+        <item>Hope is the quiet music playing behind every new morning.</item>
+        <item>Be curious today—there is always something delightful left to learn.</item>
+        <item>Peace begins the moment we slow down and enjoy where we are.</item>
+        <item>A grateful heart turns what we have into more than enough.</item>
+        <item>The best stories are made out of simple, unplanned moments.</item>
+        <item>Share a compliment today and watch a room light up.</item>
+        <item>Every sunrise brings its own gentle invitation to begin again.</item>
+        <item>Laughter is the shortest distance between two friends.</item>
+        <item>Patience and warmth can turn any rainy afternoon sunny.</item>
+        <item>Collect moments of joy, no matter how small they seem.</item>
+        <item>You never know whose day you are brightening just by showing up with warmth.</item>
+        <item>Little steps in the right direction still take us to wonderful places.</item>
+        <item>When we look for the good in today, we almost always find it.</item>
+        <item>The beauty of life lives in honest conversations and unhurried mornings.</item>
+        <item>May today bring calm skies, kind company, and reasons to smile.</item>
+        <item>Giving a little joy away leaves you with even more of it.</item>
+        <item>Hope is seeing light even before the clouds finish drifting past.</item>
+        <item>Good company makes even the simplest meal feel like a celebration.</item>
+        <item>Be gentle with yourself today; you are doing wonderfully.</item>
+        <item>Every thoughtful gesture leaves a lasting ripple in someone\'s heart.</item>
+        <item>Take time today to enjoy the breeze, the music, and the moment.</item>
+        <item>Curiosity keeps every day feeling bright and full of possibility.</item>
+        <item>True richness is measured in warm memories and people who care.</item>
+        <item>A cheerful greeting is the finest gift you can offer for free.</item>
+        <item>Trust that good things are already making their way to you.</item>
+        <item>Do something today simply because it makes your heart smile.</item>
+    </string-array>
+
+    <!-- Daily Sparks: Interests & Preferences Onboarding -->
+    <string name="interests_onboarding_title">Let\'s get to know Grandpa ❤️</string>
+    <string name="interests_onboarding_desc">Tell Saathi what he enjoys so we can suggest activities that make his days more interesting.</string>
+    <string name="interests_senior_title">My Interests &amp; Preferences ❤️</string>
+    <string name="interests_senior_desc">Choose hobbies and activities you enjoy so Saathi can suggest thoughtful ideas.</string>
+    <string name="interests_senior_count">%1$d selected • Tap to view or update</string>
+    <string name="interests_basic_profile_heading">Basic Profile</string>
+    <string name="interests_nickname_label">Called as</string>
+    <string name="interests_fullname_label">Full Name</string>
+    <string name="interests_section_hobbies">Hobbies &amp; Interests</string>
+    <string name="interests_section_hobbies_hint">Pick as many as you like, or skip any unknown details.</string>
+    <string name="interests_section_social">Social Preferences</string>
+    <string name="interests_section_social_hint">What kind of interaction does he generally enjoy?</string>
+    <string name="interests_section_activity_prefs">Activity Preferences</string>
+    <string name="interests_optional_hint">All fields below are optional—leave blank if unsure.</string>
+    <string name="interests_pref_time_title">Preferred activity time</string>
+    <string name="interests_pref_env_title">Indoor or outdoor preference</string>
+    <string name="interests_pref_intensity_title">Activity intensity</string>
+    <string name="interests_favorites_label">Activities he particularly enjoys</string>
+    <string name="interests_favorites_hint">e.g. Old Malayalam songs, evening tea chat</string>
+    <string name="interests_dislikes_label">Activities he dislikes</string>
+    <string name="interests_dislikes_hint">e.g. Loud crowded games</string>
+    <string name="interests_avoid_label">Activities Saathi should avoid suggesting</string>
+    <string name="interests_avoid_hint">e.g. Long stairs, late evening outings</string>
+    <string name="interests_anything_else_title">Anything else Saathi should know about Grandpa?</string>
+    <string name="interests_privacy_note">Share only what you are comfortable sharing—no unnecessary medical details needed.</string>
+    <string name="interests_anything_else_hint">e.g. Loves old Malayalam songs, enjoys talking about gardening, prefers quiet mornings…</string>
+    <string name="interests_skip_for_now">Skip for now</string>
+    <string name="interests_continue">Continue</string>
+    <string name="interests_save_changes">Save Preferences</string>
+
+    <string name="interest_gardening">Gardening</string>
+    <string name="interest_music">Music and singing</string>
+    <string name="interest_cooking">Cooking</string>
+    <string name="interest_reading">Reading</string>
+    <string name="interest_movies">Movies</string>
+    <string name="interest_walking">Walking</string>
+    <string name="interest_chess_puzzles">Chess and puzzles</string>
+    <string name="interest_photography">Photography</string>
+    <string name="interest_sports">Sports</string>
+    <string name="interest_spiritual">Spiritual activities</string>
+    <string name="interest_teaching">Teaching others</string>
+    <string name="interest_storytelling">Storytelling</string>
+    <string name="interest_family_time">Spending time with family</string>
+    <string name="interest_talking">Talking with people</string>
+    <string name="interest_learning">Learning new things</string>
+    <string name="interest_art_crafts">Art and crafts</string>
+    <string name="interest_nature">Nature</string>
+    <string name="interest_social">Social activities</string>
+
+    <string name="social_new_people">Enjoys meeting new people</string>
+    <string name="social_family">Prefers interacting with family</string>
+    <string name="social_neighbors">Enjoys familiar neighbours and friends</string>
+    <string name="social_individual">Prefers individual activities</string>
+    <string name="social_mixed">Enjoys a mixture of social and individual</string>
+    <string name="social_not_sure">Not sure</string>
+
+    <string name="pref_not_specified">Not specified</string>
+    <string name="pref_time_morning">Morning</string>
+    <string name="pref_time_afternoon">Afternoon</string>
+    <string name="pref_time_evening">Evening</string>
+    <string name="pref_time_flexible">Flexible</string>
+    <string name="pref_env_indoor">Mostly indoor</string>
+    <string name="pref_env_outdoor">Light outdoor</string>
+    <string name="pref_env_both">Both indoor &amp; outdoor</string>
+    <string name="pref_intensity_relaxed">Relaxed</string>
+    <string name="pref_intensity_light">Light</string>
+    <string name="pref_intensity_moderate">Moderately active</string>
+
+    <string name="family_interests_title">Grandpa\'s Interests</string>
+    <string name="family_interests_setup">Set up</string>
+    <string name="family_interests_empty">No preferences saved yet. Tap Set up to personalise Saathi\'s Daily Sparks suggestions.</string>
+    <string name="family_interests_last_updated">Last updated: %1$s</string>
+
+    <!-- Family-Assigned Tasks ("Give Grandpa a task" / "Today's Tasks") -->
+    <string name="family_give_task_title">Give Grandpa a task</string>
+    <string name="family_task_placeholder">What would you like Grandpa to do?</string>
+    <string name="family_task_today">Today</string>
+    <string name="family_task_tomorrow">Tomorrow</string>
+    <string name="family_assign_task_btn">Assign Task</string>
+    <string name="task_status_pending">Pending</string>
+    <string name="task_status_done">Done</string>
+    <string name="task_status_skipped">Skipped</string>
+    <string name="home_todays_tasks_title">Today\'s Tasks</string>
+    <string name="home_tasks_pending_count">%1$d pending</string>
+    <string name="home_todays_tasks_empty">You\'re all caught up! Enjoy your day.</string>
+    <string name="task_overdue_label">From %1$s</string>
+    <string name="task_upcoming_label">For %1$s</string>
+    <string name="task_action_done">Done</string>
+    <string name="task_action_skip">Skip</string>
 </resources>

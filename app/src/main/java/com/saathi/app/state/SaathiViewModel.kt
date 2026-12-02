@@ -32,7 +32,9 @@ import com.saathi.app.elderly.FirebaseElderlyProfileRepository
 import com.saathi.app.emergency.EmergencyBackendGateway
 import com.saathi.app.emergency.FirebaseEmergencyRepository
 import com.saathi.app.family.FamilyManagementGateway
+import com.saathi.app.family.FamilyMissionsGateway
 import com.saathi.app.family.FirebaseFamilyManagementRepository
+import com.saathi.app.family.FirebaseFamilyMissionsRepository
 import com.saathi.app.firebase.FirebaseRemoteSyncRepository
 import com.saathi.app.firebase.RemoteSyncGateway
 import com.saathi.app.launcher.InstalledAppInfo
@@ -46,10 +48,16 @@ import com.saathi.app.model.AppLanguage
 import com.saathi.app.model.CloseContact
 import com.saathi.app.model.ContactRelationship
 import com.saathi.app.model.DailyPulseEntry
+import com.saathi.app.model.DailySparkMission
+import com.saathi.app.model.DailySparksEngine
+import com.saathi.app.model.ElderlyInterestsPreferences
 import com.saathi.app.model.ElderlyProfile
 import com.saathi.app.model.ElderlyTextSize
 import com.saathi.app.model.EmergencyAlert
+import com.saathi.app.model.FamilyMissionTask
+import com.saathi.app.model.FamilyTaskStatus
 import com.saathi.app.model.HomeShortcutOption
+import com.saathi.app.model.InterestCategory
 import com.saathi.app.model.LinkSafetyResult
 import com.saathi.app.model.RemoteElderlyConfig
 import com.saathi.app.model.RemoteSetupSettings
@@ -57,6 +65,7 @@ import com.saathi.app.model.SaathiSampleData
 import com.saathi.app.model.SafetyVerdict
 import com.saathi.app.model.SeniorTab
 import com.saathi.app.model.SmsDeliveryStatus
+import com.saathi.app.model.SocialPreferenceOption
 import com.saathi.app.model.SosLocationState
 import com.saathi.app.model.SosLocationStatus
 import com.saathi.app.model.SosPhase
@@ -181,7 +190,19 @@ data class SaathiUiState(
     val deviceBatteryPercent: Int = 84,
     val hasSmsPermission: Boolean = false,
     val hasPhoneStatePermission: Boolean = false,
-    val hasLocationPermission: Boolean = false
+    val hasLocationPermission: Boolean = false,
+    // Daily Sparks & Interests Onboarding state
+    val showInterestsOnboarding: Boolean = false,
+    val dismissedInterestsOnboardingInSession: Boolean = false,
+    val activeDailySpark: DailySparkMission? = null,
+    val recentMissionHistory: List<String> = emptyList(),
+    val familyAssignedMission: String? = null,
+    // Family-Assigned Tasks ("Give Grandpa a task" / "Today's Tasks")
+    val familyMissions: List<FamilyMissionTask> = emptyList(),
+    val isMissionsLoading: Boolean = false,
+    val isAssigningMission: Boolean = false,
+    val missionActionError: String? = null,
+    val missionConfirmationMessage: String? = null
 )
 
 class SaathiViewModel(
@@ -200,6 +221,7 @@ class SaathiViewModel(
     private val appContext: Context? = null,
     private val photoCopier: ((String?, String) -> String?)? = null,
     private val photoDeleter: ((String?) -> Unit)? = null,
+    private val missionsGateway: FamilyMissionsGateway? = null,
     customScope: CoroutineScope? = null
 ) : ViewModel(), SmsStatusListener {
 
@@ -227,6 +249,7 @@ class SaathiViewModel(
     private var wellbeingRemindersJob: Job? = null
     private var wellbeingLogsJob: Job? = null
     private var wellbeingSummaryJob: Job? = null
+    private var familyMissionsJob: Job? = null
     private var listeningElderlyId: String? = null
     private var activeEmergencyAlertId: String? = null
     private var lastAppliedRemoteUpdateMillis: Long = 0L
@@ -355,6 +378,7 @@ class SaathiViewModel(
         wellbeingRemindersJob?.cancel()
         wellbeingLogsJob?.cancel()
         wellbeingSummaryJob?.cancel()
+        familyMissionsJob?.cancel()
         remoteSosAlertsList = emptyList()
         remoteProfileAlertsList = emptyList()
         listeningElderlyId = null
@@ -938,7 +962,10 @@ class SaathiViewModel(
                 submittedPairingRequests = emptyList(),
                 linkedFamilyMembers = emptyList(),
                 linkedElderlyProfiles = emptyList(),
-                remoteEmergencyAlerts = emptyList()
+                remoteEmergencyAlerts = emptyList(),
+                familyMissions = emptyList(),
+                missionActionError = null,
+                missionConfirmationMessage = null
             )
         }
     }
@@ -987,11 +1014,17 @@ class SaathiViewModel(
                             profiles.none { it.elderlyId == activeId }
                         val chosen = if (shouldSwitch) profiles.firstOrNull() else null
                         if (chosen != null) {
+                            val triggerOnboarding = state.selectedRole == UserRole.FAMILY &&
+                                chosen.elderlyId.isNotBlank() &&
+                                chosen.elderlyId != "default-appa-profile" &&
+                                !chosen.interestsSetupCompleted &&
+                                !state.dismissedInterestsOnboardingInSession
                             state.copy(
                                 linkedElderlyProfiles = profiles,
                                 remoteConfig = chosen,
                                 seniorName = chosen.elderlyName,
                                 remoteSettings = chosen.toLegacyRemoteSetup(),
+                                showInterestsOnboarding = state.showInterestsOnboarding || triggerOnboarding,
                                 elderlyProfile = state.elderlyProfile.copy(
                                     fullName = chosen.elderlyName,
                                     honorificName = chosen.honorificName
@@ -1366,86 +1399,375 @@ class SaathiViewModel(
                 }
             }
         }
+
+        missionsGateway?.let { mGw ->
+            familyMissionsJob?.cancel()
+            _uiState.update { it.copy(isMissionsLoading = true) }
+            familyMissionsJob = scope.launch {
+                mGw.observeMissions(elderlyId).collect { tasks ->
+                    val topPendingTitle = tasks
+                        .firstOrNull { it.status == FamilyTaskStatus.PENDING }
+                        ?.title
+                    _uiState.update { state ->
+                        state.copy(
+                            familyMissions = tasks,
+                            isMissionsLoading = false,
+                            familyAssignedMission = topPendingTitle
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun applyIncomingRemoteConfig(incoming: RemoteElderlyConfig) {
         val currentState = _uiState.value
-        val isFromFamily = incoming.updatedByRole == UserRole.FAMILY &&
-            incoming.updatedAtMillis > lastAppliedRemoteUpdateMillis
-        val notifyElder = isFromFamily && currentState.selectedRole != UserRole.FAMILY
-
-        if (incoming.updatedAtMillis > lastAppliedRemoteUpdateMillis) {
-            lastAppliedRemoteUpdateMillis = incoming.updatedAtMillis
+        val currentCfg = currentState.remoteConfig
+        // Preserve newer unsynced local interests edits when same profile receives older cloud snapshot
+        val effectiveIncoming = if (
+            currentCfg.elderlyId == incoming.elderlyId &&
+            currentCfg.interestsUpdatedAtMillis > incoming.interestsUpdatedAtMillis
+        ) {
+            incoming.withInterestsPreferences(currentCfg.toInterestsPreferences())
+        } else {
+            incoming
         }
 
-        val formattedLocationTime = if (incoming.lastLocationUpdatedAtMillis > 0L) {
+        val isFromFamily = effectiveIncoming.updatedByRole == UserRole.FAMILY &&
+            effectiveIncoming.updatedAtMillis > lastAppliedRemoteUpdateMillis
+        val notifyElder = isFromFamily && currentState.selectedRole != UserRole.FAMILY
+
+        if (effectiveIncoming.updatedAtMillis > lastAppliedRemoteUpdateMillis) {
+            lastAppliedRemoteUpdateMillis = effectiveIncoming.updatedAtMillis
+        }
+
+        val formattedLocationTime = if (effectiveIncoming.lastLocationUpdatedAtMillis > 0L) {
             java.text.SimpleDateFormat("dd MMM, h:mm a", java.util.Locale.getDefault())
-                .format(java.util.Date(incoming.lastLocationUpdatedAtMillis))
+                .format(java.util.Date(effectiveIncoming.lastLocationUpdatedAtMillis))
         } else {
             currentState.elderlyProfile.locationUpdatedAt
         }
 
-        val hasNewerLocationFix = incoming.lastLatitude != null &&
-            incoming.lastLongitude != null &&
-            incoming.lastLocationUpdatedAtMillis > currentState.remoteConfig.lastLocationUpdatedAtMillis
-        val checkedInToday = incoming.lastCheckInDate == todayIsoDate() &&
-            !incoming.lastCheckInTime.isNullOrBlank()
+        val hasNewerLocationFix = effectiveIncoming.lastLatitude != null &&
+            effectiveIncoming.lastLongitude != null &&
+            effectiveIncoming.lastLocationUpdatedAtMillis > currentState.remoteConfig.lastLocationUpdatedAtMillis
+        val checkedInToday = effectiveIncoming.lastCheckInDate == todayIsoDate() &&
+            !effectiveIncoming.lastCheckInTime.isNullOrBlank()
+
+        val shouldPromptOnboarding = currentState.selectedRole == UserRole.FAMILY &&
+            effectiveIncoming.elderlyId.isNotBlank() &&
+            effectiveIncoming.elderlyId != "default-appa-profile" &&
+            !effectiveIncoming.interestsSetupCompleted &&
+            !currentState.dismissedInterestsOnboardingInSession
 
         _uiState.update { state ->
+            val updatedLinked = state.linkedElderlyProfiles.map {
+                if (it.elderlyId == effectiveIncoming.elderlyId) effectiveIncoming else it
+            }
             state.copy(
-                remoteConfig = incoming,
-                seniorName = incoming.elderlyName,
-                remoteSettings = incoming.toLegacyRemoteSetup(),
+                remoteConfig = effectiveIncoming,
+                linkedElderlyProfiles = updatedLinked,
+                seniorName = effectiveIncoming.elderlyName,
+                remoteSettings = effectiveIncoming.toLegacyRemoteSetup(),
                 hasCheckedInToday = checkedInToday,
-                lastCheckInTime = if (checkedInToday) incoming.lastCheckInTime else null,
+                lastCheckInTime = if (checkedInToday) effectiveIncoming.lastCheckInTime else null,
                 dailyPulseHistory = rebuildDailyPulseFrom(
-                    config = incoming,
+                    config = effectiveIncoming,
                     profileAlerts = remoteProfileAlertsList,
                     fallbackHistory = state.dailyPulseHistory
                 ),
                 elderlyProfile = state.elderlyProfile.copy(
-                    fullName = incoming.elderlyName,
-                    honorificName = incoming.honorificName,
-                    city = incoming.lastLocationAddress ?: state.elderlyProfile.city,
-                    locationAddress = incoming.lastLocationAddress ?: state.elderlyProfile.locationAddress,
+                    fullName = effectiveIncoming.elderlyName,
+                    honorificName = effectiveIncoming.honorificName,
+                    city = effectiveIncoming.lastLocationAddress ?: state.elderlyProfile.city,
+                    locationAddress = effectiveIncoming.lastLocationAddress ?: state.elderlyProfile.locationAddress,
                     locationUpdatedAt = formattedLocationTime
                 ),
                 isLocationRefreshing = if (hasNewerLocationFix) false else state.isLocationRefreshing,
-                showFamilyUpdatedBanner = state.showFamilyUpdatedBanner || notifyElder
+                showFamilyUpdatedBanner = state.showFamilyUpdatedBanner || notifyElder,
+                showInterestsOnboarding = if (effectiveIncoming.interestsSetupCompleted) {
+                    false
+                } else {
+                    state.showInterestsOnboarding || shouldPromptOnboarding
+                }
             )
         }
         if (currentState.selectedRole == UserRole.FAMILY &&
             checkedInToday &&
-            incoming.lastCheckInAtMillis > lastNotifiedCheckInMillis &&
-            (System.currentTimeMillis() - incoming.lastCheckInAtMillis) < 180_000L
+            effectiveIncoming.lastCheckInAtMillis > lastNotifiedCheckInMillis &&
+            (System.currentTimeMillis() - effectiveIncoming.lastCheckInAtMillis) < 180_000L
         ) {
-            lastNotifiedCheckInMillis = incoming.lastCheckInAtMillis
+            lastNotifiedCheckInMillis = effectiveIncoming.lastCheckInAtMillis
             appContext?.let { ctx ->
                 SaathiNotificationManager.showNotification(
                     context = ctx,
                     channelId = SaathiNotificationChannels.REMOTE_SETTINGS,
-                    title = "${incoming.honorificName} checked in",
-                    body = "Daily Check-in completed at ${incoming.lastCheckInTime}."
+                    title = "${effectiveIncoming.honorificName} checked in",
+                    body = "Daily Check-in completed at ${effectiveIncoming.lastCheckInTime}."
                 )
             }
         }
         scope.launch {
-            prefsGateway?.saveConfig(incoming)
+            prefsGateway?.saveConfig(effectiveIncoming)
         }
 
         val isSeniorDevice = currentState.selectedRole == UserRole.SENIOR ||
             currentState.currentUser?.role == BackendUserRole.ELDERLY
         if (isSeniorDevice &&
-            incoming.locationPingRequestedAtMillis > lastHandledLocationPingMillis &&
-            incoming.locationSharingEnabled
+            effectiveIncoming.locationPingRequestedAtMillis > lastHandledLocationPingMillis &&
+            effectiveIncoming.locationSharingEnabled
         ) {
-            lastHandledLocationPingMillis = incoming.locationPingRequestedAtMillis
+            lastHandledLocationPingMillis = effectiveIncoming.locationPingRequestedAtMillis
             publishSeniorLocation(force = true)
         }
     }
 
     fun dismissFamilyUpdatedBanner() {
         _uiState.update { it.copy(showFamilyUpdatedBanner = false) }
+    }
+
+    // --- Daily Sparks: Interests & Preferences + Conflict-Safe Sync ---
+
+    fun saveInterestsPreferences(
+        edited: ElderlyInterestsPreferences,
+        updatedBy: UserRole,
+        baseSnapshotUpdatedAtMillis: Long = _uiState.value.remoteConfig.interestsUpdatedAtMillis,
+        elderlyNameOverride: String? = null,
+        honorificOverride: String? = null
+    ) {
+        val state = _uiState.value
+        val currentCfg = state.remoteConfig
+        val latestKnown = currentCfg.toInterestsPreferences()
+        val (resolvedPrefs, mergedWithSenior) = ElderlyInterestsPreferences.resolveConflictSafeSave(
+            latestKnown = latestKnown,
+            edited = edited,
+            baseSnapshotUpdatedAtMillis = baseSnapshotUpdatedAtMillis,
+            editorRole = updatedBy
+        )
+
+        val cleanName = elderlyNameOverride?.trim()?.takeIf { it.isNotBlank() } ?: currentCfg.elderlyName
+        val cleanHonorific = honorificOverride?.trim()?.takeIf { it.isNotBlank() } ?: currentCfg.honorificName
+
+        val updatedConfig = currentCfg.copy(
+            elderlyName = cleanName,
+            honorificName = cleanHonorific,
+            updatedByRole = updatedBy,
+            updatedAtMillis = resolvedPrefs.interestsUpdatedAtMillis
+        ).withInterestsPreferences(resolvedPrefs)
+
+        _uiState.update { cur ->
+            cur.copy(
+                remoteConfig = updatedConfig,
+                seniorName = cleanName,
+                linkedElderlyProfiles = cur.linkedElderlyProfiles.map {
+                    if (it.elderlyId == updatedConfig.elderlyId) updatedConfig else it
+                },
+                elderlyProfile = cur.elderlyProfile.copy(
+                    fullName = cleanName,
+                    honorificName = cleanHonorific
+                ),
+                showInterestsOnboarding = false,
+                dismissedInterestsOnboardingInSession = true,
+                statusBannerMessage = if (mergedWithSenior) {
+                    "Saved and merged with ${cleanHonorific}'s latest updates."
+                } else {
+                    "Preferences saved."
+                }
+            )
+        }
+
+        scope.launch {
+            prefsGateway?.saveConfig(updatedConfig)
+            val savedRemote = elderlyGateway?.updateInterestsPreferences(
+                elderlyUid = updatedConfig.elderlyId,
+                preferences = resolvedPrefs,
+                updatedBy = updatedBy
+            ) ?: false
+            if (!savedRemote) {
+                remoteSync?.pushElderlyConfig(updatedConfig, updatedBy)
+            }
+        }
+    }
+
+    fun skipInterestsOnboarding(updatedBy: UserRole = UserRole.FAMILY) {
+        val currentPrefs = _uiState.value.remoteConfig.toInterestsPreferences()
+        saveInterestsPreferences(
+            edited = currentPrefs.copy(interestsSetupCompleted = true),
+            updatedBy = updatedBy
+        )
+    }
+
+    fun dismissInterestsOnboarding() {
+        _uiState.update {
+            it.copy(
+                showInterestsOnboarding = false,
+                dismissedInterestsOnboardingInSession = true
+            )
+        }
+    }
+
+    fun setFamilyAssignedMission(missionText: String?) {
+        _uiState.update { it.copy(familyAssignedMission = missionText?.trim()?.takeIf { m -> m.isNotBlank() }) }
+    }
+
+    fun clearMissionFeedback() {
+        _uiState.update { it.copy(missionActionError = null, missionConfirmationMessage = null) }
+    }
+
+    fun assignFamilyMission(
+        rawTitle: String,
+        rawDescription: String = "",
+        scheduledDate: String = todayIsoDate(),
+        scheduledTimeLabel: String = "",
+        onSuccess: () -> Unit = {}
+    ) {
+        val cleanTitle = rawTitle.trim()
+        if (cleanTitle.isBlank()) {
+            _uiState.update { it.copy(missionActionError = "Please enter a task title.") }
+            return
+        }
+        val state = _uiState.value
+        val gateway = missionsGateway ?: run {
+            _uiState.update { it.copy(missionActionError = "Tasks service is unavailable.") }
+            return
+        }
+        val elderlyUid = state.remoteConfig.elderlyId
+        val createdByUid = state.currentUser?.uid ?: ""
+
+        scope.launch {
+            _uiState.update {
+                it.copy(
+                    isAssigningMission = true,
+                    missionActionError = null,
+                    missionConfirmationMessage = null
+                )
+            }
+            val draft = FamilyMissionTask(
+                id = "",
+                elderlyUid = elderlyUid,
+                title = cleanTitle.take(140),
+                description = rawDescription.trim().take(300),
+                source = "FAMILY",
+                createdBy = createdByUid,
+                status = FamilyTaskStatus.PENDING,
+                createdAtMillis = System.currentTimeMillis(),
+                scheduledDate = scheduledDate.ifBlank { todayIsoDate() },
+                scheduledTimeLabel = scheduledTimeLabel.trim()
+            )
+            val result = gateway.assignMission(elderlyUid, draft)
+            result.onSuccess { saved ->
+                _uiState.update { cur ->
+                    val merged = (listOf(saved) + cur.familyMissions.filterNot { it.id == saved.id })
+                    cur.copy(
+                        familyMissions = merged,
+                        isAssigningMission = false,
+                        missionActionError = null,
+                        missionConfirmationMessage = "Task assigned!",
+                        familyAssignedMission = saved.title
+                    )
+                }
+                onSuccess()
+            }.onFailure { err ->
+                _uiState.update { cur ->
+                    cur.copy(
+                        isAssigningMission = false,
+                        missionActionError = err.localizedMessage ?: "Could not assign task. Check permissions and connection."
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateFamilyMissionStatus(missionId: String, newStatus: FamilyTaskStatus) {
+        val state = _uiState.value
+        val gateway = missionsGateway ?: return
+        val elderlyUid = currentTargetElderlyUid()
+        val previousList = state.familyMissions
+        val nowMs = System.currentTimeMillis()
+
+        val updatedList = previousList.map { task ->
+            if (task.id == missionId) {
+                task.copy(
+                    status = newStatus,
+                    completedAtMillis = if (newStatus == FamilyTaskStatus.COMPLETED) nowMs else null,
+                    skippedAtMillis = if (newStatus == FamilyTaskStatus.SKIPPED) nowMs else null
+                )
+            } else {
+                task
+            }
+        }
+        _uiState.update { cur ->
+            cur.copy(
+                familyMissions = updatedList,
+                missionActionError = null
+            )
+        }
+
+        scope.launch {
+            val result = gateway.updateMissionStatus(elderlyUid, missionId, newStatus)
+            result.onFailure { err ->
+                _uiState.update { cur ->
+                    cur.copy(
+                        familyMissions = previousList,
+                        missionActionError = err.localizedMessage ?: "Could not update task status."
+                    )
+                }
+            }
+        }
+    }
+
+    fun generateOrRefreshDailySpark(skipCurrent: Boolean = false): DailySparkMission {
+        val state = _uiState.value
+        val updatedHistory = if (skipCurrent && state.activeDailySpark != null) {
+            (listOf(state.activeDailySpark.id) + state.recentMissionHistory).distinct().take(20)
+        } else {
+            state.recentMissionHistory
+        }
+        val mission = DailySparksEngine.generateMission(
+            prefs = state.remoteConfig.toInterestsPreferences(),
+            language = state.remoteConfig.preferredLanguage,
+            recentMissionHistory = updatedHistory,
+            familyAssignedMission = if (skipCurrent) null else state.familyAssignedMission
+        )
+        val recordedHistory = (listOf(mission.id) + updatedHistory).distinct().take(20)
+        _uiState.update {
+            it.copy(
+                activeDailySpark = mission,
+                recentMissionHistory = recordedHistory
+            )
+        }
+        return mission
+    }
+
+    fun saveDiscoveredPreferenceFromCompanion(
+        rawValue: String,
+        kind: String = "interest"
+    ): Boolean {
+        val clean = rawValue.trim()
+        if (clean.isBlank()) return false
+        val current = _uiState.value.remoteConfig.toInterestsPreferences()
+        val edited = when (kind.lowercase()) {
+            "dislike", "disliked" -> current.copy(dislikedActivities = (current.dislikedActivities + clean).distinct())
+            "avoid" -> current.copy(activitiesToAvoid = (current.activitiesToAvoid + clean).distinct())
+            "social" -> {
+                val matched = SocialPreferenceOption.fromKey(clean)?.key ?: return false
+                current.copy(socialPreferences = (current.socialPreferences + matched).distinct())
+            }
+            "time" -> current.copy(preferredActivityTime = clean.lowercase())
+            else -> {
+                val matchedCategory = InterestCategory.fromKey(clean)
+                if (matchedCategory != null) {
+                    current.copy(interests = (current.interests + matchedCategory.key).distinct())
+                } else {
+                    current.copy(favoriteActivities = (current.favoriteActivities + clean).distinct())
+                }
+            }
+        }
+        saveInterestsPreferences(
+            edited = edited,
+            updatedBy = UserRole.SENIOR
+        )
+        return true
     }
 
     // --- Remote Language, Accessibility & Home Customization ---
@@ -2895,7 +3217,8 @@ class SaathiViewModel(
                         locationProvider = locationProvider,
                         appContext = appContext,
                         photoCopier = repo::copyPhotoToAppStorage,
-                        photoDeleter = repo::deleteStoredPhotoIfOwned
+                        photoDeleter = repo::deleteStoredPhotoIfOwned,
+                        missionsGateway = FirebaseFamilyMissionsRepository(backendClient)
                     ) as T
                 }
             }

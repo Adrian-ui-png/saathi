@@ -273,11 +273,37 @@ const SAATHI_FUNCTION_DECLARATIONS: FunctionDeclarationSchema[] = [
       required: ["section"],
     },
   },
+  {
+    name: "getDailySparkMission",
+    description:
+      "Get or rotate a personalized, safe Daily Spark activity mission honoring saved interests, social comfort, disliked/avoided items, and history.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        action: {type: "STRING", description: "One of: get, skip, another."},
+      },
+    },
+  },
+  {
+    name: "saveElderlyPreference",
+    description:
+      "Save a newly discovered interest, social preference, or activity to avoid ONLY after explicitly asking permission.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        preference: {type: "STRING", description: "Interest key/label or activity name."},
+        category: {type: "STRING", description: "One of: interest, social, time, dislike, avoid."},
+        confirmed: {type: "BOOLEAN", description: "true only after user explicitly agreed to save."},
+      },
+      required: ["preference", "confirmed"],
+    },
+  },
 ];
 
 function buildLocalizedSystemInstruction(
   language: string,
   userName: string,
+  profileData?: Record<string, unknown>,
 ): string {
   const safeName = userName.trim() || "Friend";
   const langRule =
@@ -287,11 +313,24 @@ function buildLocalizedSystemInstruction(
         ? "Speak in warm, respectful Hindi suitable for an elderly parent. If the user speaks English or Malayalam, switch smoothly."
         : "Speak in warm, gentle, respectful English suitable for an elderly parent. If the user speaks Malayalam or Hindi, switch smoothly.";
 
+  const interests = Array.isArray(profileData?.interests) ? (profileData?.interests as string[]) : [];
+  const social = Array.isArray(profileData?.socialPreferences) ? (profileData?.socialPreferences as string[]) : [];
+  const disliked = Array.isArray(profileData?.dislikedActivities) ? (profileData?.dislikedActivities as string[]) : [];
+  const avoid = Array.isArray(profileData?.activitiesToAvoid) ? (profileData?.activitiesToAvoid as string[]) : [];
+  const notes = typeof profileData?.familyNotes === "string" ? profileData.familyNotes.trim() : "";
+
+  const personalContext =
+    interests.length > 0 || social.length > 0 || notes
+      ? `Personalization: interests=[${interests.join(", ")}], social=[${social.join(", ")}], avoid=[${[...disliked, ...avoid].join(", ")}], notes="${notes}".`
+      : "No saved interests yet—never invent hobbies; use getDailySparkMission for gentle universal suggestions and ask permission before calling saveElderlyPreference.";
+
   return [
     `You are Saathi, a patient, caring, respectful AI voice companion for an elderly user named ${safeName}.`,
     langRule,
     "Keep every response short, clear, unhurried, and natural. Never give technical explanations or overwhelm the user.",
-    "Always use the declared application functions for any reminder, medication status, wellbeing log (mood, sleep, water, exercise, notes), meditation/breathing session, or permitted family contact lookup/call.",
+    "Always use the declared application functions for any reminder, medication status, wellbeing log (mood, sleep, water, exercise, notes), meditation/breathing session, Daily Sparks mission, or permitted family contact lookup/call.",
+    "Daily Sparks safety: never force social interactions, never invent nearby events/people, never assume someone is physically present, and always offer skip/swap.",
+    personalContext,
     "Ask for AM or PM if time is ambiguous, ask which medicine if unclear, ask for explicit confirmation before saving or marking a dose taken, and only report success after the tool response confirms it succeeded.",
   ].join(" ");
 }
@@ -357,6 +396,13 @@ export const getGeminiEphemeralToken = onRequest(
     const language = ["en", "ml", "hi"].includes(rawLang) ? rawLang : "en";
     const profileName = (userDoc.get("name") as string | undefined) || "";
     const reqName = typeof body.userName === "string" ? body.userName : profileName;
+    const elderlyProfileUid =
+      role === "elderly"
+        ? uid
+        : ((userDoc.get("linkedElderlyIds") as string[] | undefined)?.[0] || "");
+    const elderlyProfileData = elderlyProfileUid
+      ? (await admin.firestore().collection("elderlyProfiles").doc(elderlyProfileUid).get()).data()
+      : undefined;
 
     const nowMs = Date.now();
     const expireTime = new Date(nowMs + 30 * 60 * 1000).toISOString();
@@ -378,7 +424,7 @@ export const getGeminiEphemeralToken = onRequest(
             },
           },
           systemInstruction: {
-            parts: [{text: buildLocalizedSystemInstruction(language, reqName)}],
+            parts: [{text: buildLocalizedSystemInstruction(language, reqName, elderlyProfileData)}],
           },
           realtimeInputConfig: {
             automaticActivityDetection: {

@@ -84,6 +84,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -97,7 +98,10 @@ import com.saathi.app.R
 import com.saathi.app.launcher.LauncherHelper
 import com.saathi.app.model.AppLanguage
 import com.saathi.app.model.CloseContact
+import com.saathi.app.model.DailyQuoteSelector
 import com.saathi.app.model.ElderlyTextSize
+import com.saathi.app.model.FamilyMissionTask
+import com.saathi.app.model.FamilyTaskStatus
 import com.saathi.app.model.HomeShortcutOption
 import com.saathi.app.model.SeniorTab
 import com.saathi.app.model.SosPhase
@@ -124,6 +128,12 @@ import com.saathi.app.ui.theme.TextPrimary
 import com.saathi.app.ui.theme.TextSecondary
 import com.saathi.app.ui.theme.WarmAmberAccent
 import com.saathi.app.ui.theme.WarmAmberBg
+import com.saathi.app.ui.theme.WarmSand
+import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,6 +148,8 @@ fun ElderlyHomeScreen(
     onOpenDigitalGuard: () -> Unit,
     onOpenCompanion: (() -> Unit)? = null,
     onOpenWellbeing: () -> Unit = {},
+    onOpenInterestsPreferences: () -> Unit = {},
+    onUpdateMissionStatus: (String, FamilyTaskStatus) -> Unit = { _, _ -> },
     onDailyCheckIn: () -> Unit,
     onRequestAssistance: () -> Unit,
     onDismissFamilyUpdatedBanner: () -> Unit,
@@ -270,6 +282,7 @@ fun ElderlyHomeScreen(
                     },
                     onOpenDigitalGuard = onOpenDigitalGuard,
                     onOpenWellbeing = onOpenWellbeing,
+                    onUpdateMissionStatus = onUpdateMissionStatus,
                     onDailyCheckIn = onDailyCheckIn,
                     onRequestAssistance = onRequestAssistance,
                     onDismissFamilyUpdatedBanner = onDismissFamilyUpdatedBanner,
@@ -291,6 +304,7 @@ fun ElderlyHomeScreen(
                     onOpenSystemSettings = onOpenSystemSettings,
                     onSelectLanguage = onSelectLanguage,
                     onSelectTextSize = onSelectTextSize,
+                    onOpenInterestsPreferences = onOpenInterestsPreferences,
                     onToggleAutoCheckLinks = onToggleAutoCheckLinks,
                     onToggleDailyReminder = onToggleDailyReminder,
                     onToggleLocationSharing = onToggleLocationSharing,
@@ -431,6 +445,7 @@ private fun SeniorHomeTabContent(
     onVoiceAssistantClick: () -> Unit,
     onOpenDigitalGuard: () -> Unit,
     onOpenWellbeing: () -> Unit = {},
+    onUpdateMissionStatus: (String, FamilyTaskStatus) -> Unit = { _, _ -> },
     onDailyCheckIn: () -> Unit,
     onRequestAssistance: () -> Unit,
     onDismissFamilyUpdatedBanner: () -> Unit,
@@ -474,6 +489,11 @@ private fun SeniorHomeTabContent(
                 )
             )
         }
+
+        // Daily inspirational thought directly beneath the greeting
+        DailyQuoteCard(
+            userKey = cfg.elderlyId.ifBlank { state.currentUser?.uid.orEmpty() }
+        )
 
         // Friendly remote-update notification banner when family updates settings
         AnimatedVisibility(visible = state.showFamilyUpdatedBanner) {
@@ -596,6 +616,13 @@ private fun SeniorHomeTabContent(
         SosHeroBannerButton(
             isSosActive = state.isSosActive,
             onClick = onSosClick
+        )
+
+        // Prominent "Today's Tasks" Card assigned by Family
+        TodaysTasksCard(
+            state = state,
+            onMarkDone = { taskId -> onUpdateMissionStatus(taskId, FamilyTaskStatus.COMPLETED) },
+            onSkipTask = { taskId -> onUpdateMissionStatus(taskId, FamilyTaskStatus.SKIPPED) }
         )
 
         // Row 1: Call Family + My Contacts (always accessible, respecting remote shortcuts)
@@ -1147,6 +1174,7 @@ private fun SeniorSettingsTabContent(
     onGeneratePairingCode: () -> Unit,
     onRespondToPairingRequest: (String, Boolean) -> Unit,
     onRevokeFamilyMember: (String) -> Unit,
+    onOpenInterestsPreferences: () -> Unit,
     onSwitchRole: () -> Unit
 ) {
     val cfg = state.remoteConfig
@@ -1220,6 +1248,43 @@ private fun SeniorSettingsTabContent(
                         )
                     )
                 }
+            }
+        }
+
+        // Senior's own Interests & Preferences view/edit entry point
+        SaathiSurfaceCard(
+            onClick = onOpenInterestsPreferences,
+            contentPadding = PaddingValues(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.interests_senior_title),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Text(
+                        text = if (cfg.interests.isNotEmpty()) {
+                            stringResource(R.string.interests_senior_count, cfg.interests.size)
+                        } else {
+                            stringResource(R.string.interests_senior_desc)
+                        },
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = DeepTeal,
+                    modifier = Modifier.size(26.dp)
+                )
             }
         }
 
@@ -1869,6 +1934,305 @@ private fun VoiceAssistantSheetContent(
             Text(stringResource(R.string.common_done), color = TextSecondary, textAlign = TextAlign.Center)
         }
         Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun DailyQuoteCard(
+    userKey: String
+) {
+    var currentDate by remember { mutableStateOf(LocalDate.now()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = ZonedDateTime.now(ZoneId.systemDefault())
+            val nextMidnight = currentDate.plusDays(1).atStartOfDay(ZoneId.systemDefault())
+            val delayMs = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L)
+            delay(delayMs)
+            currentDate = LocalDate.now()
+        }
+    }
+
+    val quotes = stringArrayResource(R.array.daily_inspirational_quotes)
+    val quoteIndex = remember(userKey, currentDate, quotes.size) {
+        DailyQuoteSelector.selectIndex(
+            userKey = userKey,
+            date = currentDate,
+            quoteCount = quotes.size
+        )
+    }
+    val dailyQuote = quotes.getOrElse(quoteIndex) {
+        "Let today surprise you with something beautiful."
+    }
+
+    SaathiSurfaceCard(
+        containerColor = WarmSand,
+        borderColor = DeepTeal.copy(alpha = 0.16f),
+        elevation = 1.dp,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(16.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(DeepTeal)
+                )
+                Text(
+                    text = stringResource(R.string.home_thought_for_today),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = DeepTeal,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
+            Text(
+                text = "“$dailyQuote”",
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Medium
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun TodaysTasksCard(
+    state: SaathiUiState,
+    onMarkDone: (String) -> Unit,
+    onSkipTask: (String) -> Unit
+) {
+    val todayIso = remember { LocalDate.now().toString() }
+    val allTasks = state.familyMissions
+    val pendingOverdue = allTasks.filter { it.isOverdueOn(todayIso) }
+    val pendingToday = allTasks.filter {
+        it.status == FamilyTaskStatus.PENDING && !it.isOverdueOn(todayIso) && it.isDueTodayOrBefore(todayIso)
+    }
+    val pendingUpcoming = allTasks.filter { it.isUpcomingAfter(todayIso) }
+    val finishedToday = allTasks.filter {
+        it.status != FamilyTaskStatus.PENDING &&
+            (it.scheduledDate.isBlank() || it.scheduledDate == todayIso)
+    }
+
+    val orderedDisplayTasks = pendingOverdue + pendingToday + pendingUpcoming + finishedToday
+    val pendingCount = pendingOverdue.size + pendingToday.size + pendingUpcoming.size
+
+    SaathiSurfaceCard(
+        containerColor = CardWhite,
+        borderColor = DeepTeal.copy(alpha = 0.28f),
+        elevation = 3.dp,
+        cornerRadius = 22.dp,
+        contentPadding = PaddingValues(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.home_todays_tasks_title),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                StatusPill(
+                    text = if (pendingCount > 0) {
+                        stringResource(R.string.home_tasks_pending_count, pendingCount)
+                    } else {
+                        stringResource(R.string.task_status_done)
+                    },
+                    backgroundColor = if (pendingCount > 0) DeepTealContainer else SafeGreenBg,
+                    contentColor = if (pendingCount > 0) DeepTeal else SafeGreenAccent,
+                    showDot = pendingCount > 0
+                )
+            }
+
+            if (!state.missionActionError.isNullOrBlank()) {
+                Text(
+                    text = state.missionActionError,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = EmergencyRed,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+            }
+
+            if (state.isMissionsLoading && orderedDisplayTasks.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(color = DeepTeal)
+                }
+            } else if (orderedDisplayTasks.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(SafeGreenBg.copy(alpha = 0.7f))
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_todays_tasks_empty),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = DeepTeal,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
+            } else {
+                orderedDisplayTasks.forEachIndexed { index, task ->
+                    SeniorMissionTaskRow(
+                        number = index + 1,
+                        task = task,
+                        todayIso = todayIso,
+                        onMarkDone = { onMarkDone(task.id) },
+                        onSkip = { onSkipTask(task.id) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeniorMissionTaskRow(
+    number: Int,
+    task: FamilyMissionTask,
+    todayIso: String,
+    onMarkDone: () -> Unit,
+    onSkip: () -> Unit
+) {
+    val isPending = task.status == FamilyTaskStatus.PENDING
+    val isOverdue = task.isOverdueOn(todayIso)
+    val isUpcoming = task.isUpcomingAfter(todayIso)
+
+    val rowBg = when {
+        task.status == FamilyTaskStatus.COMPLETED -> SafeGreenBg.copy(alpha = 0.65f)
+        task.status == FamilyTaskStatus.SKIPPED -> CreamBackground
+        isOverdue -> WarmAmberBg.copy(alpha = 0.75f)
+        else -> WarmSand
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(rowBg)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = "$number. ${task.title}",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                if (task.description.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = task.description,
+                        style = MaterialTheme.typography.bodyLarge.copy(color = TextSecondary)
+                    )
+                }
+                val scheduleText = buildList {
+                    if (isOverdue) {
+                        add(stringResource(R.string.task_overdue_label, task.scheduledDate))
+                    } else if (isUpcoming) {
+                        add(stringResource(R.string.task_upcoming_label, task.scheduledDate))
+                    }
+                    if (task.scheduledTimeLabel.isNotBlank()) {
+                        add(task.scheduledTimeLabel)
+                    }
+                }.joinToString(" • ")
+
+                if (scheduleText.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = scheduleText,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = if (isOverdue) WarmAmberAccent else DeepTeal,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
+            }
+
+            if (!isPending) {
+                StatusPill(
+                    text = stringResource(
+                        if (task.status == FamilyTaskStatus.COMPLETED) R.string.task_status_done
+                        else R.string.task_status_skipped
+                    ),
+                    backgroundColor = if (task.status == FamilyTaskStatus.COMPLETED) SafeGreenBg else DeepTealContainer,
+                    contentColor = if (task.status == FamilyTaskStatus.COMPLETED) SafeGreenAccent else TextSecondary,
+                    showDot = false
+                )
+            }
+        }
+
+        if (isPending) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onMarkDone,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 50.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.task_action_done),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                OutlinedButton(
+                    onClick = onSkip,
+                    shape = CircleShape,
+                    border = BorderStroke(1.5.dp, BorderSoft),
+                    modifier = Modifier
+                        .weight(0.85f)
+                        .heightIn(min = 50.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.task_action_skip),
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
     }
 }
 

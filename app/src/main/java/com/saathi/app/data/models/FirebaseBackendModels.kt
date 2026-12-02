@@ -44,7 +44,8 @@ data class FamilyMemberPermissions(
     val canManageShortcuts: Boolean = true,
     val canManageContacts: Boolean = true,
     val canManageEmergencySettings: Boolean = true,
-    val canViewLocation: Boolean = true
+    val canViewLocation: Boolean = true,
+    val canManageInterests: Boolean = true
 ) {
     fun toMap(): Map<String, Boolean> = mapOf(
         "canManageLanguage" to canManageLanguage,
@@ -52,7 +53,8 @@ data class FamilyMemberPermissions(
         "canManageShortcuts" to canManageShortcuts,
         "canManageContacts" to canManageContacts,
         "canManageEmergencySettings" to canManageEmergencySettings,
-        "canViewLocation" to canViewLocation
+        "canViewLocation" to canViewLocation,
+        "canManageInterests" to canManageInterests
     )
 
     companion object {
@@ -64,7 +66,8 @@ data class FamilyMemberPermissions(
                 canManageShortcuts = raw["canManageShortcuts"] as? Boolean ?: true,
                 canManageContacts = raw["canManageContacts"] as? Boolean ?: true,
                 canManageEmergencySettings = raw["canManageEmergencySettings"] as? Boolean ?: true,
-                canViewLocation = raw["canViewLocation"] as? Boolean ?: true
+                canViewLocation = raw["canViewLocation"] as? Boolean ?: true,
+                canManageInterests = raw["canManageInterests"] as? Boolean ?: true
             )
         }
     }

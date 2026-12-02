@@ -8,6 +8,7 @@ import com.saathi.app.data.remote.awaitResult
 import com.saathi.app.family.toRemoteElderlyConfig
 import com.saathi.app.model.CloseContact
 import com.saathi.app.model.ContactRelationship
+import com.saathi.app.model.ElderlyInterestsPreferences
 import com.saathi.app.model.EmergencyAlert
 import com.saathi.app.model.RemoteElderlyConfig
 import com.saathi.app.model.UserRole
@@ -24,6 +25,11 @@ interface ElderlyProfileGateway {
     fun observeCloseContacts(elderlyUid: String): Flow<List<CloseContact>>
     fun observeProfileAlerts(elderlyUid: String): Flow<List<EmergencyAlert>>
     suspend fun updateSettings(config: RemoteElderlyConfig, updatedBy: UserRole)
+    suspend fun updateInterestsPreferences(
+        elderlyUid: String,
+        preferences: ElderlyInterestsPreferences,
+        updatedBy: UserRole
+    ): Boolean = false
     suspend fun syncCloseContacts(elderlyUid: String, contacts: List<CloseContact>)
     suspend fun publishLiveLocation(
         elderlyUid: String,
@@ -136,6 +142,42 @@ class FirebaseElderlyProfileRepository(
                 )
             }
         }
+    }
+
+    override suspend fun updateInterestsPreferences(
+        elderlyUid: String,
+        preferences: ElderlyInterestsPreferences,
+        updatedBy: UserRole
+    ): Boolean {
+        val db = backend.firestore ?: return false
+        if (elderlyUid.isBlank() || elderlyUid.startsWith("local-")) return false
+
+        val payload = mapOf(
+            "interests" to preferences.interests,
+            "socialPreferences" to preferences.socialPreferences,
+            "preferredActivityTime" to preferences.preferredActivityTime,
+            "activityPreference" to preferences.activityPreference,
+            "activityIntensity" to preferences.activityIntensity,
+            "favoriteActivities" to preferences.favoriteActivities,
+            "dislikedActivities" to preferences.dislikedActivities,
+            "activitiesToAvoid" to preferences.activitiesToAvoid,
+            "familyNotes" to preferences.familyNotes,
+            "interestsSetupCompleted" to preferences.interestsSetupCompleted,
+            "interestsUpdatedAtMillis" to preferences.interestsUpdatedAtMillis,
+            "interestsUpdatedByRole" to updatedBy.name,
+            "interestsUpdatedAt" to FieldValue.serverTimestamp(),
+            "updatedByRole" to updatedBy.name,
+            "updatedAtMillis" to preferences.interestsUpdatedAtMillis,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        return runCatching {
+            db.collection("elderlyProfiles")
+                .document(elderlyUid)
+                .set(payload, SetOptions.merge())
+                .awaitResult()
+            true
+        }.getOrDefault(false)
     }
 
     override suspend fun syncCloseContacts(elderlyUid: String, contacts: List<CloseContact>) {

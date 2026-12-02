@@ -36,6 +36,7 @@ import com.saathi.app.ui.screens.DigitalGuardScreen
 import com.saathi.app.ui.screens.ElderlyHomeScreen
 import com.saathi.app.ui.screens.EmergencyStatusScreen
 import com.saathi.app.ui.screens.FamilyDashboardScreen
+import com.saathi.app.ui.screens.InterestsPreferencesScreen
 import com.saathi.app.ui.screens.LoginScreen
 import com.saathi.app.ui.screens.ManageFatherScreen
 import com.saathi.app.ui.screens.MyAppsScreen
@@ -54,8 +55,11 @@ object SaathiRoutes {
     const val COMPANION = "saathi_companion"
     const val WELLBEING = "wellbeing"
     const val SOS = "sos"
+    const val INTERESTS_PREFERENCES = "interests_preferences/{onboarding}/{role}"
 
     fun loginRoute(role: UserRole): String = "login/${role.name}"
+    fun interestsRoute(onboarding: Boolean, role: UserRole): String =
+        "interests_preferences/$onboarding/${role.name}"
 }
 
 @Composable
@@ -237,6 +241,10 @@ fun SaathiNavGraph(
                         onOpenDigitalGuard = { navController.navigate(SaathiRoutes.DIGITAL_GUARD) },
                         onOpenCompanion = { navController.navigate(SaathiRoutes.COMPANION) },
                         onOpenWellbeing = { navController.navigate(SaathiRoutes.WELLBEING) },
+                        onOpenInterestsPreferences = {
+                            navController.navigate(SaathiRoutes.interestsRoute(onboarding = false, role = UserRole.SENIOR))
+                        },
+                        onUpdateMissionStatus = saathiViewModel::updateFamilyMissionStatus,
                         onDailyCheckIn = {
                             saathiViewModel.completeDailyCheckIn(
                                 localizedCtx.getString(R.string.home_checkin_snackbar)
@@ -337,6 +345,14 @@ fun SaathiNavGraph(
                 }
 
                 composable(SaathiRoutes.FAMILY_DASHBOARD) {
+                    LaunchedEffect(uiState.showInterestsOnboarding) {
+                        if (uiState.showInterestsOnboarding) {
+                            navController.navigate(SaathiRoutes.interestsRoute(onboarding = true, role = UserRole.FAMILY)) {
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+
                     FamilyDashboardScreen(
                         state = uiState,
                         onResolveAlert = saathiViewModel::resolveAlert,
@@ -351,12 +367,62 @@ fun SaathiNavGraph(
                         onToggleDailyReminder = { saathiViewModel.toggleDailyReminder(UserRole.FAMILY) },
                         onToggleLocationSharing = { saathiViewModel.toggleLocationSharing(UserRole.FAMILY) },
                         onOpenDigitalGuard = { navController.navigate(SaathiRoutes.DIGITAL_GUARD) },
+                        onOpenEditInterests = {
+                            navController.navigate(SaathiRoutes.interestsRoute(onboarding = false, role = UserRole.FAMILY))
+                        },
+                        onAssignMission = { title, date, time, onSuccess ->
+                            saathiViewModel.assignFamilyMission(
+                                rawTitle = title,
+                                scheduledDate = date,
+                                scheduledTimeLabel = time,
+                                onSuccess = onSuccess
+                            )
+                        },
                         onSwitchRole = {
                             LauncherHelper.saveRole(context, null)
                             saathiViewModel.signOutSession()
                             navController.navigate(SaathiRoutes.WELCOME) {
                                 popUpTo(SaathiRoutes.FAMILY_DASHBOARD) { inclusive = true }
                             }
+                        }
+                    )
+                }
+
+                composable(
+                    route = SaathiRoutes.INTERESTS_PREFERENCES,
+                    arguments = listOf(
+                        navArgument("onboarding") { type = NavType.BoolType },
+                        navArgument("role") { type = NavType.StringType }
+                    )
+                ) { backStackEntry ->
+                    val isOnboarding = backStackEntry.arguments?.getBoolean("onboarding") ?: false
+                    val roleArg = backStackEntry.arguments?.getString("role")
+                    val editorRole = runCatching { UserRole.valueOf(roleArg ?: "") }
+                        .getOrDefault(UserRole.FAMILY)
+
+                    InterestsPreferencesScreen(
+                        state = uiState,
+                        editorRole = editorRole,
+                        isOnboardingMode = isOnboarding,
+                        onSavePreferences = { prefs, baseMillis, elderlyName, honorific ->
+                            saathiViewModel.saveInterestsPreferences(
+                                edited = prefs,
+                                updatedBy = editorRole,
+                                baseSnapshotUpdatedAtMillis = baseMillis,
+                                elderlyNameOverride = elderlyName,
+                                honorificOverride = honorific
+                            )
+                            navController.popBackStack()
+                        },
+                        onSkipOnboarding = {
+                            saathiViewModel.skipInterestsOnboarding(editorRole)
+                            navController.popBackStack()
+                        },
+                        onBackClick = {
+                            if (isOnboarding) {
+                                saathiViewModel.dismissInterestsOnboarding()
+                            }
+                            navController.popBackStack()
                         }
                     )
                 }

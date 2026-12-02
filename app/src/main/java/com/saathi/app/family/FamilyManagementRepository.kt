@@ -75,6 +75,9 @@ internal fun DocumentSnapshot.toRemoteElderlyConfig(elderlyId: String): RemoteEl
         ?.mapNotNull { it?.toString() }
         .orEmpty()
 
+    fun stringListField(field: String): List<String> =
+        (get(field) as? List<*>)?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotBlank() } }.orEmpty()
+
     return RemoteElderlyConfig(
         elderlyId = elderlyId,
         elderlyName = getString("name") ?: "Parent",
@@ -102,6 +105,20 @@ internal fun DocumentSnapshot.toRemoteElderlyConfig(elderlyId: String): RemoteEl
         updatedByRole = getString("updatedByRole")?.let { raw ->
             runCatching { UserRole.valueOf(raw) }.getOrNull()
         },
-        updatedAtMillis = getLong("updatedAtMillis") ?: 0L
+        updatedAtMillis = getLong("updatedAtMillis") ?: 0L,
+        interests = stringListField("interests"),
+        socialPreferences = stringListField("socialPreferences"),
+        preferredActivityTime = getString("preferredActivityTime") ?: "",
+        activityPreference = getString("activityPreference") ?: "",
+        activityIntensity = getString("activityIntensity") ?: "",
+        favoriteActivities = stringListField("favoriteActivities"),
+        dislikedActivities = stringListField("dislikedActivities"),
+        activitiesToAvoid = stringListField("activitiesToAvoid"),
+        familyNotes = getString("familyNotes") ?: "",
+        interestsSetupCompleted = getBoolean("interestsSetupCompleted") ?: false,
+        interestsUpdatedAtMillis = getLong("interestsUpdatedAtMillis") ?: 0L,
+        interestsUpdatedByRole = getString("interestsUpdatedByRole")?.let { raw ->
+            runCatching { UserRole.valueOf(raw) }.getOrNull()
+        }
     )
 }

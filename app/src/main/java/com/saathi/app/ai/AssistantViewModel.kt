@@ -218,7 +218,10 @@ class AssistantViewModel(
                 val tokenResult = geminiLiveService.fetchSessionConfig(
                     language = language,
                     userName = honorific,
-                    contactCount = contactCount
+                    contactCount = contactCount,
+                    interestsPrefs = appState.remoteConfig.toInterestsPreferences(),
+                    recentMissions = appState.recentMissionHistory,
+                    familyAssignedMission = appState.familyAssignedMission
                 )
             ) {
                 is GeminiTokenFetchResult.Error -> {

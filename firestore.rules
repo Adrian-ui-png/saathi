@@ -64,12 +64,33 @@ service cloud.firestore {
         (!('locationPingRequestedAtMillis' in data) || data.locationPingRequestedAtMillis is int) &&
         (!('lastCheckInDate' in data) || data.lastCheckInDate == null || data.lastCheckInDate is string) &&
         (!('lastCheckInTime' in data) || data.lastCheckInTime == null || data.lastCheckInTime is string) &&
-        (!('lastCheckInAtMillis' in data) || data.lastCheckInAtMillis is int);
+        (!('lastCheckInAtMillis' in data) || data.lastCheckInAtMillis is int) &&
+        (!('interests' in data) || (data.interests is list && data.interests.size() <= 30)) &&
+        (!('socialPreferences' in data) || (data.socialPreferences is list && data.socialPreferences.size() <= 10)) &&
+        (!('preferredActivityTime' in data) || (data.preferredActivityTime is string && data.preferredActivityTime in ['', 'morning', 'afternoon', 'evening', 'flexible'])) &&
+        (!('activityPreference' in data) || (data.activityPreference is string && data.activityPreference in ['', 'indoor', 'light_outdoor', 'both'])) &&
+        (!('activityIntensity' in data) || (data.activityIntensity is string && data.activityIntensity in ['', 'relaxed', 'light', 'moderately_active', 'not_sure'])) &&
+        (!('favoriteActivities' in data) || (data.favoriteActivities is list && data.favoriteActivities.size() <= 30)) &&
+        (!('dislikedActivities' in data) || (data.dislikedActivities is list && data.dislikedActivities.size() <= 30)) &&
+        (!('activitiesToAvoid' in data) || (data.activitiesToAvoid is list && data.activitiesToAvoid.size() <= 30)) &&
+        (!('familyNotes' in data) || (data.familyNotes is string && data.familyNotes.size() <= 400)) &&
+        (!('interestsSetupCompleted' in data) || data.interestsSetupCompleted is bool) &&
+        (!('interestsUpdatedAtMillis' in data) || data.interestsUpdatedAtMillis is int) &&
+        (!('interestsUpdatedByRole' in data) || data.interestsUpdatedByRole == null || data.interestsUpdatedByRole in ['SENIOR', 'FAMILY']);
+    }
+
+    function canManageInterests(elderlyUid) {
+      return isLinkedFamily(elderlyUid) && (
+        !(familyLinkData(elderlyUid).permissions is map) ||
+        !('canManageInterests' in familyLinkData(elderlyUid).permissions) ||
+        familyLinkData(elderlyUid).permissions['canManageInterests'] == true
+      );
     }
 
     function canFamilyUpdateChangedKeys(elderlyUid, changed) {
-      let meta = ['updatedByRole', 'updatedAtMillis', 'updatedAt'];
+      let meta = ['updatedByRole', 'updatedAtMillis', 'updatedAt', 'interestsUpdatedByRole', 'interestsUpdatedAtMillis', 'interestsUpdatedAt'];
       let nonMeta = changed.removeAll(meta);
+      let interestKeys = ['interests', 'socialPreferences', 'preferredActivityTime', 'activityPreference', 'activityIntensity', 'favoriteActivities', 'dislikedActivities', 'activitiesToAvoid', 'familyNotes', 'interestsSetupCompleted'];
       return (!('preferredLanguage' in nonMeta) || hasFamilyPermission(elderlyUid, 'canManageLanguage')) &&
         (!('textSize' in nonMeta) && !('simplifiedMode' in nonMeta) && !('voiceAssistantEnabled' in nonMeta) ||
           hasFamilyPermission(elderlyUid, 'canManageAccessibility')) &&
@@ -78,11 +99,17 @@ service cloud.firestore {
         (!('scamLinkWarnings' in nonMeta) && !('dailyCheckInReminder' in nonMeta) &&
           !('locationSharingEnabled' in nonMeta) && !('sosCountdownSeconds' in nonMeta) ||
           hasFamilyPermission(elderlyUid, 'canManageEmergencySettings')) &&
+        (!nonMeta.hasAny(interestKeys) || canManageInterests(elderlyUid)) &&
         changed.hasOnly([
           'preferredLanguage', 'textSize', 'simplifiedMode', 'voiceAssistantEnabled',
           'homeShortcuts', 'scamLinkWarnings', 'dailyCheckInReminder',
           'locationSharingEnabled', 'sosCountdownSeconds',
           'locationPingRequestedAtMillis',
+          'interests', 'socialPreferences', 'preferredActivityTime',
+          'activityPreference', 'activityIntensity', 'favoriteActivities',
+          'dislikedActivities', 'activitiesToAvoid', 'familyNotes',
+          'interestsSetupCompleted', 'interestsUpdatedAtMillis',
+          'interestsUpdatedByRole', 'interestsUpdatedAt',
           'updatedByRole', 'updatedAtMillis', 'updatedAt'
         ]);
     }
@@ -223,6 +250,40 @@ service cloud.firestore {
         allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
         allow create, update: if isOwner(elderlyUid);
         allow delete: if false;
+      }
+
+      match /missions/{missionId} {
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+
+        allow create: if isLinkedFamily(elderlyUid) &&
+          request.resource.data.createdBy == request.auth.uid &&
+          request.resource.data.source == 'FAMILY' &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 1 &&
+          request.resource.data.title.size() <= 140 &&
+          request.resource.data.status == 'PENDING' &&
+          (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 300)) &&
+          (!('scheduledDate' in request.resource.data) || request.resource.data.scheduledDate is string);
+
+        allow update: if (
+          (
+            isOwner(elderlyUid) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status', 'completedAt', 'skippedAt', 'completedAtMillis', 'skippedAtMillis'
+            ]) &&
+            request.resource.data.status in ['PENDING', 'COMPLETED', 'SKIPPED']
+          ) ||
+          (
+            isLinkedFamily(elderlyUid) &&
+            request.resource.data.createdBy == resource.data.createdBy &&
+            request.resource.data.title is string &&
+            request.resource.data.title.size() >= 1 &&
+            request.resource.data.title.size() <= 140 &&
+            request.resource.data.status in ['PENDING', 'COMPLETED', 'SKIPPED']
+          )
+        );
+
+        allow delete: if isLinkedFamily(elderlyUid);
       }
     }
 

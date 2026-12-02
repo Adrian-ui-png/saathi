@@ -51,7 +51,25 @@ class DataStoreSaathiPreferences(
         val LAST_CHECKIN_AT_MILLIS = longPreferencesKey("last_checkin_at_millis")
         val UPDATED_BY_ROLE = stringPreferencesKey("updated_by_role")
         val UPDATED_AT_MILLIS = longPreferencesKey("updated_at_millis")
+        val INTERESTS_LIST = stringPreferencesKey("interests_list_joined")
+        val SOCIAL_PREFS = stringPreferencesKey("social_prefs_joined")
+        val PREFERRED_ACTIVITY_TIME = stringPreferencesKey("preferred_activity_time")
+        val ACTIVITY_PREFERENCE = stringPreferencesKey("activity_preference")
+        val ACTIVITY_INTENSITY = stringPreferencesKey("activity_intensity")
+        val FAVORITE_ACTIVITIES = stringPreferencesKey("favorite_activities_joined")
+        val DISLIKED_ACTIVITIES = stringPreferencesKey("disliked_activities_joined")
+        val ACTIVITIES_TO_AVOID = stringPreferencesKey("activities_to_avoid_joined")
+        val FAMILY_NOTES = stringPreferencesKey("family_notes")
+        val INTERESTS_SETUP_COMPLETED = booleanPreferencesKey("interests_setup_completed")
+        val INTERESTS_UPDATED_AT_MILLIS = longPreferencesKey("interests_updated_at_millis")
+        val INTERESTS_UPDATED_BY_ROLE = stringPreferencesKey("interests_updated_by_role")
     }
+
+    private fun decodeDelimitedList(raw: String?): List<String> =
+        raw?.split("\u001F")?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
+
+    private fun encodeDelimitedList(items: List<String>): String =
+        items.map { it.replace("\u001F", " ").trim() }.filter { it.isNotBlank() }.joinToString("\u001F")
 
     override val configFlow: Flow<RemoteElderlyConfig> =
         context.saathiConfigDataStore.data.map { prefs ->
@@ -85,7 +103,21 @@ class DataStoreSaathiPreferences(
                 updatedByRole = prefs[Keys.UPDATED_BY_ROLE]?.let { raw ->
                     runCatching { UserRole.valueOf(raw) }.getOrNull()
                 },
-                updatedAtMillis = prefs[Keys.UPDATED_AT_MILLIS] ?: 0L
+                updatedAtMillis = prefs[Keys.UPDATED_AT_MILLIS] ?: 0L,
+                interests = decodeDelimitedList(prefs[Keys.INTERESTS_LIST]),
+                socialPreferences = decodeDelimitedList(prefs[Keys.SOCIAL_PREFS]),
+                preferredActivityTime = prefs[Keys.PREFERRED_ACTIVITY_TIME] ?: "",
+                activityPreference = prefs[Keys.ACTIVITY_PREFERENCE] ?: "",
+                activityIntensity = prefs[Keys.ACTIVITY_INTENSITY] ?: "",
+                favoriteActivities = decodeDelimitedList(prefs[Keys.FAVORITE_ACTIVITIES]),
+                dislikedActivities = decodeDelimitedList(prefs[Keys.DISLIKED_ACTIVITIES]),
+                activitiesToAvoid = decodeDelimitedList(prefs[Keys.ACTIVITIES_TO_AVOID]),
+                familyNotes = prefs[Keys.FAMILY_NOTES] ?: "",
+                interestsSetupCompleted = prefs[Keys.INTERESTS_SETUP_COMPLETED] ?: false,
+                interestsUpdatedAtMillis = prefs[Keys.INTERESTS_UPDATED_AT_MILLIS] ?: 0L,
+                interestsUpdatedByRole = prefs[Keys.INTERESTS_UPDATED_BY_ROLE]?.let { raw ->
+                    runCatching { UserRole.valueOf(raw) }.getOrNull()
+                }
             )
         }
 
@@ -122,6 +154,22 @@ class DataStoreSaathiPreferences(
                 prefs.remove(Keys.UPDATED_BY_ROLE)
             }
             prefs[Keys.UPDATED_AT_MILLIS] = config.updatedAtMillis
+            prefs[Keys.INTERESTS_LIST] = encodeDelimitedList(config.interests)
+            prefs[Keys.SOCIAL_PREFS] = encodeDelimitedList(config.socialPreferences)
+            prefs[Keys.PREFERRED_ACTIVITY_TIME] = config.preferredActivityTime
+            prefs[Keys.ACTIVITY_PREFERENCE] = config.activityPreference
+            prefs[Keys.ACTIVITY_INTENSITY] = config.activityIntensity
+            prefs[Keys.FAVORITE_ACTIVITIES] = encodeDelimitedList(config.favoriteActivities)
+            prefs[Keys.DISLIKED_ACTIVITIES] = encodeDelimitedList(config.dislikedActivities)
+            prefs[Keys.ACTIVITIES_TO_AVOID] = encodeDelimitedList(config.activitiesToAvoid)
+            prefs[Keys.FAMILY_NOTES] = config.familyNotes
+            prefs[Keys.INTERESTS_SETUP_COMPLETED] = config.interestsSetupCompleted
+            prefs[Keys.INTERESTS_UPDATED_AT_MILLIS] = config.interestsUpdatedAtMillis
+            if (config.interestsUpdatedByRole != null) {
+                prefs[Keys.INTERESTS_UPDATED_BY_ROLE] = config.interestsUpdatedByRole.name
+            } else {
+                prefs.remove(Keys.INTERESTS_UPDATED_BY_ROLE)
+            }
         }
     }
 }

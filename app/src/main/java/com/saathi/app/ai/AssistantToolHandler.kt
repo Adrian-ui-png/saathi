@@ -106,9 +106,13 @@ class AssistantToolHandler(
         val startBreath = tool { params -> handleStartExercise(WellbeingExerciseType.BREATHING, params) }
         val startMed = tool { params -> handleStartExercise(WellbeingExerciseType.MEDITATION, params) }
         val summary = tool { _ -> handleGetWellbeingSummary() }
+        val dailySpark = tool { params -> handleGetDailySparkMission(params) }
+        val savePreference = tool { params -> handleSaveElderlyPreference(params) }
 
         return mapOf(
-            // Exact Section 4 required tool names
+            // Exact Section 4 required tool names + Daily Sparks personalisation tools
+            "getDailySparkMission" to dailySpark,
+            "saveElderlyPreference" to savePreference,
             "createMedicationReminder" to createMedRem,
             "getMedicationSchedule" to getMedSchedule,
             "getTodaysMedicationStatus" to getTodaysStatus,
@@ -310,6 +314,23 @@ class AssistantToolHandler(
             description = "Navigate to an app section (Wellbeing, Family, Reminders, Location, Contacts).",
             props = mapOf("section" to strProp("One of: Wellbeing, Family, Reminders, Location, Contacts.")),
             required = listOf("section")
+        ),
+        fnDecl(
+            name = "getDailySparkMission",
+            description = "Get or rotate a personalized, safe Daily Spark activity mission based on saved interests, social comfort, dislikes, avoided items, and recent history.",
+            props = mapOf(
+                "action" to strProp("One of: get, skip, another.")
+            )
+        ),
+        fnDecl(
+            name = "saveElderlyPreference",
+            description = "Save a newly discovered interest, social comfort preference, preferred time, or activity to avoid ONLY after explicitly asking permission.",
+            props = mapOf(
+                "preference" to strProp("Interest key/label or activity name."),
+                "category" to strProp("One of: interest, social, time, dislike, avoid."),
+                "confirmed" to boolProp("Must be true only after the user explicitly agreed to save it.")
+            ),
+            required = listOf("preference", "confirmed")
         )
     )
 
@@ -1137,6 +1158,63 @@ class AssistantToolHandler(
         )
     }
 
+    private fun handleGetDailySparkMission(params: Map<String, Any>): SaathiToolResult {
+        val (ok, err) = authorizeAccess()
+        if (!ok) return SaathiToolResult.failure(errorJson(err!!))
+
+        val action = params.stringArg("action").lowercase()
+        val skipCurrent = action == "skip" || action == "another"
+        val mission = saathiViewModel.generateOrRefreshDailySpark(skipCurrent = skipCurrent)
+        val prefs = saathiViewModel.uiState.value.remoteConfig.toInterestsPreferences()
+        return SaathiToolResult.success(
+            jsonObject(
+                "success" to true,
+                "missionId" to mission.id,
+                "suggestion" to mission.description,
+                "matchedInterest" to (mission.matchedInterestKey ?: ""),
+                "fromFamilyMission" to mission.fromFamilyMission,
+                "isGenericFallback" to mission.isGenericFallback,
+                "hasConfiguredPreferences" to prefs.hasAnyContent,
+                "dislikedActivities" to prefs.dislikedActivities,
+                "activitiesToAvoid" to prefs.activitiesToAvoid,
+                "canSkipOrSwap" to true
+            )
+        )
+    }
+
+    private fun handleSaveElderlyPreference(params: Map<String, Any>): SaathiToolResult {
+        val (ok, err) = authorizeAccess()
+        if (!ok) return SaathiToolResult.failure(errorJson(err!!))
+
+        val pref = params.stringArg("preference")
+        val category = params.stringArg("category").ifBlank { "interest" }
+        if (pref.isBlank()) {
+            return SaathiToolResult.failure(errorJson("Specify which preference or interest to save."))
+        }
+        val confirmed = params.booleanArg("confirmed")
+        if (!confirmed) {
+            return SaathiToolResult.success(
+                jsonObject(
+                    "success" to false,
+                    "requiresConfirmation" to true,
+                    "message" to "Would you like me to save '$pref' to your interests and preferences?"
+                )
+            )
+        }
+        val saved = saathiViewModel.saveDiscoveredPreferenceFromCompanion(pref, category)
+        if (!saved) {
+            return SaathiToolResult.failure(errorJson("Could not save preference '$pref'."))
+        }
+        onUiFeedback(false, null, "Preference saved: $pref")
+        return SaathiToolResult.success(
+            jsonObject(
+                "success" to true,
+                "savedPreference" to pref,
+                "category" to category
+            )
+        )
+    }
+
     private fun handleOpenAppSection(params: Map<String, Any>): SaathiToolResult {
         val section = params.stringArg("section").lowercase()
         when (section) {
@@ -1201,6 +1279,13 @@ class AssistantToolHandler(
                     AppLanguage.ENGLISH -> "Please tell me what time (including AM or PM) you want the reminder."
                 }
             }
+        }
+
+        // Daily Sparks mission / suggestion fallback
+        if (containsAny(lower, "spark", "mission", "suggest", "bored", "activity", "പ്രവർത്തനം", "ബോറടി", "मिशन", "सुझाव")) {
+            val skip = containsAny(lower, "another", "skip", "different", "മാറ്റ", "दूसरा", "बदल")
+            val spark = saathiViewModel.generateOrRefreshDailySpark(skipCurrent = skip)
+            return spark.description
         }
 
         // Medication lookup

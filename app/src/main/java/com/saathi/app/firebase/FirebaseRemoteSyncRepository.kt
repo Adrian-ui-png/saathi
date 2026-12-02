@@ -247,6 +247,9 @@ class FirebaseRemoteSyncRepository(
                         ?.mapNotNull { it?.toString() }
                         .orEmpty()
 
+                    fun stringList(field: String): List<String> =
+                        (snapshot.get(field) as? List<*>)?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotBlank() } }.orEmpty()
+
                     val config = RemoteElderlyConfig(
                         elderlyId = elderlyId,
                         elderlyName = snapshot.getString("name") ?: "Ramesh Sharma",
@@ -274,7 +277,21 @@ class FirebaseRemoteSyncRepository(
                         updatedByRole = snapshot.getString("updatedByRole")?.let { raw ->
                             runCatching { UserRole.valueOf(raw) }.getOrNull()
                         },
-                        updatedAtMillis = snapshot.getLong("updatedAtMillis") ?: 0L
+                        updatedAtMillis = snapshot.getLong("updatedAtMillis") ?: 0L,
+                        interests = stringList("interests"),
+                        socialPreferences = stringList("socialPreferences"),
+                        preferredActivityTime = snapshot.getString("preferredActivityTime") ?: "",
+                        activityPreference = snapshot.getString("activityPreference") ?: "",
+                        activityIntensity = snapshot.getString("activityIntensity") ?: "",
+                        favoriteActivities = stringList("favoriteActivities"),
+                        dislikedActivities = stringList("dislikedActivities"),
+                        activitiesToAvoid = stringList("activitiesToAvoid"),
+                        familyNotes = snapshot.getString("familyNotes") ?: "",
+                        interestsSetupCompleted = snapshot.getBoolean("interestsSetupCompleted") ?: false,
+                        interestsUpdatedAtMillis = snapshot.getLong("interestsUpdatedAtMillis") ?: 0L,
+                        interestsUpdatedByRole = snapshot.getString("interestsUpdatedByRole")?.let { raw ->
+                            runCatching { UserRole.valueOf(raw) }.getOrNull()
+                        }
                     )
                     trySend(config)
                 }
@@ -328,6 +345,17 @@ class FirebaseRemoteSyncRepository(
             "dailyCheckInReminder" to config.dailyCheckInReminder,
             "locationSharingEnabled" to config.locationSharingEnabled,
             "sosCountdownSeconds" to config.sosCountdownSeconds,
+            "interests" to config.interests,
+            "socialPreferences" to config.socialPreferences,
+            "preferredActivityTime" to config.preferredActivityTime,
+            "activityPreference" to config.activityPreference,
+            "activityIntensity" to config.activityIntensity,
+            "favoriteActivities" to config.favoriteActivities,
+            "dislikedActivities" to config.dislikedActivities,
+            "activitiesToAvoid" to config.activitiesToAvoid,
+            "familyNotes" to config.familyNotes,
+            "interestsSetupCompleted" to config.interestsSetupCompleted,
+            "interestsUpdatedAtMillis" to config.interestsUpdatedAtMillis,
             "updatedByRole" to updatedBy.name,
             "updatedAtMillis" to System.currentTimeMillis()
         )

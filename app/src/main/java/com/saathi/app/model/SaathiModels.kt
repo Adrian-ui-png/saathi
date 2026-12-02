@@ -78,8 +78,51 @@ data class RemoteElderlyConfig(
     val lastCheckInAtMillis: Long = 0L,
     val linkedFamilyMembers: List<String> = emptyList(),
     val updatedByRole: UserRole? = null,
-    val updatedAtMillis: Long = 0L
-)
+    val updatedAtMillis: Long = 0L,
+    // Daily Sparks Interests & Preferences stored directly under elderlyProfiles/{elderlyUid}
+    val interests: List<String> = emptyList(),
+    val socialPreferences: List<String> = emptyList(),
+    val preferredActivityTime: String = "",
+    val activityPreference: String = "",
+    val activityIntensity: String = "",
+    val favoriteActivities: List<String> = emptyList(),
+    val dislikedActivities: List<String> = emptyList(),
+    val activitiesToAvoid: List<String> = emptyList(),
+    val familyNotes: String = "",
+    val interestsSetupCompleted: Boolean = false,
+    val interestsUpdatedAtMillis: Long = 0L,
+    val interestsUpdatedByRole: UserRole? = null
+) {
+    fun toInterestsPreferences(): ElderlyInterestsPreferences = ElderlyInterestsPreferences(
+        interests = interests,
+        socialPreferences = socialPreferences,
+        preferredActivityTime = preferredActivityTime,
+        activityPreference = activityPreference,
+        activityIntensity = activityIntensity,
+        favoriteActivities = favoriteActivities,
+        dislikedActivities = dislikedActivities,
+        activitiesToAvoid = activitiesToAvoid,
+        familyNotes = familyNotes,
+        interestsSetupCompleted = interestsSetupCompleted,
+        interestsUpdatedAtMillis = interestsUpdatedAtMillis,
+        interestsUpdatedByRole = interestsUpdatedByRole
+    )
+
+    fun withInterestsPreferences(prefs: ElderlyInterestsPreferences): RemoteElderlyConfig = copy(
+        interests = prefs.interests,
+        socialPreferences = prefs.socialPreferences,
+        preferredActivityTime = prefs.preferredActivityTime,
+        activityPreference = prefs.activityPreference,
+        activityIntensity = prefs.activityIntensity,
+        favoriteActivities = prefs.favoriteActivities,
+        dislikedActivities = prefs.dislikedActivities,
+        activitiesToAvoid = prefs.activitiesToAvoid,
+        familyNotes = prefs.familyNotes,
+        interestsSetupCompleted = prefs.interestsSetupCompleted,
+        interestsUpdatedAtMillis = prefs.interestsUpdatedAtMillis,
+        interestsUpdatedByRole = prefs.interestsUpdatedByRole
+    )
+}
 
 enum class SeniorTab {
     HOME,

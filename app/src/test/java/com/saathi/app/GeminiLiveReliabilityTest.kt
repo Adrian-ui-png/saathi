@@ -15,6 +15,7 @@ import com.saathi.app.ai.SaathiLiveDiagnostics
 import com.saathi.app.data.CloseContactsStore
 import com.saathi.app.model.AppLanguage
 import com.saathi.app.model.CloseContact
+import com.saathi.app.model.ElderlyInterestsPreferences
 import com.saathi.app.model.UserRole
 import com.saathi.app.state.SaathiViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -54,7 +55,10 @@ private class FakeSessionConfigProvider : GeminiSessionConfigProvider {
     override suspend fun fetchSessionConfig(
         language: AppLanguage,
         userName: String,
-        contactCount: Int
+        contactCount: Int,
+        interestsPrefs: ElderlyInterestsPreferences,
+        recentMissions: List<String>,
+        familyAssignedMission: String?
     ): GeminiTokenFetchResult {
         nextError?.let { return it }
         return GeminiTokenFetchResult.Success(
@@ -63,7 +67,14 @@ private class FakeSessionConfigProvider : GeminiSessionConfigProvider {
                 model = GeminiLiveService.GEMINI_LIVE_MODEL,
                 webSocketUrl = GeminiLiveService.buildDirectWebSocketUrl(savedConfigFlow.value),
                 constraintsLocked = false,
-                systemPrompt = GeminiLiveService.buildSystemPrompt(language, userName, contactCount),
+                systemPrompt = GeminiLiveService.buildSystemPrompt(
+                    language,
+                    userName,
+                    contactCount,
+                    interestsPrefs,
+                    recentMissions,
+                    familyAssignedMission
+                ),
                 vadConfig = GeminiVadConfig(silenceDurationMs = vadSilenceDurationFlow.value)
             )
         )
