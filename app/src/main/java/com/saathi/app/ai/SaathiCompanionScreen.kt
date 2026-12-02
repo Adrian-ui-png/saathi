@@ -8,6 +8,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,12 +61,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -90,9 +95,13 @@ import com.saathi.app.ui.theme.TextSecondary
 fun SaathiCompanionScreen(
     state: AssistantUiState,
     onStartVoice: () -> Unit,
+    onRetrySession: () -> Unit = onStartVoice,
     onMicPermissionResult: (Boolean) -> Unit,
     onStopVoice: () -> Unit,
     onToggleMute: () -> Unit,
+    onSetPushToTalkMode: (Boolean) -> Unit = {},
+    onPushToTalkPress: () -> Unit = {},
+    onPushToTalkRelease: () -> Unit = {},
     onSendTextFallback: (String) -> Unit,
     onSaveConnectionConfig: (String) -> Unit,
     onSaveVadSilenceMs: (Int) -> Unit = {},
@@ -131,16 +140,35 @@ fun SaathiCompanionScreen(
         }
     }
 
-    val statusHeadline = when (state.phase) {
-        AssistantPhase.DISCONNECTED -> stringResource(R.string.companion_state_disconnected)
-        AssistantPhase.IDLE -> stringResource(R.string.companion_state_idle)
-        AssistantPhase.CONNECTING -> stringResource(R.string.companion_state_connecting)
-        AssistantPhase.RECONNECTING -> stringResource(R.string.companion_state_reconnecting)
-        AssistantPhase.LISTENING -> stringResource(R.string.companion_state_listening)
-        AssistantPhase.PROCESSING -> stringResource(R.string.companion_state_processing)
-        AssistantPhase.EXECUTING_TOOL -> stringResource(R.string.companion_state_executing_tool)
-        AssistantPhase.ASSISTANT_SPEAKING -> stringResource(R.string.companion_state_speaking)
-        AssistantPhase.ERROR -> stringResource(R.string.companion_state_error)
+    val statusHeadline = when {
+        state.isPushToTalkMode && state.isPushToTalkPressed ->
+            stringResource(R.string.companion_ptt_release_hint)
+        state.phase == AssistantPhase.IDLE && state.isPushToTalkMode ->
+            stringResource(R.string.companion_ptt_idle_hint)
+        state.phase == AssistantPhase.DISCONNECTED -> stringResource(R.string.companion_state_disconnected)
+        state.phase == AssistantPhase.IDLE -> stringResource(R.string.companion_state_idle)
+        state.phase == AssistantPhase.CONNECTING -> stringResource(R.string.companion_state_connecting)
+        state.phase == AssistantPhase.RECONNECTING -> stringResource(R.string.companion_state_reconnecting)
+        state.phase == AssistantPhase.LISTENING -> stringResource(R.string.companion_state_listening)
+        state.phase == AssistantPhase.PROCESSING -> stringResource(R.string.companion_state_processing)
+        state.phase == AssistantPhase.EXECUTING_TOOL -> stringResource(R.string.companion_state_executing_tool)
+        state.phase == AssistantPhase.ASSISTANT_SPEAKING -> stringResource(R.string.companion_state_speaking)
+        state.phase == AssistantPhase.COMPLETED -> stringResource(R.string.companion_state_completed)
+        else -> stringResource(R.string.companion_state_error)
+    }
+
+    val currentHasMicPerm by rememberUpdatedState(state.hasMicPermission)
+    val currentOnPttPress by rememberUpdatedState(onPushToTalkPress)
+    val currentOnPttRelease by rememberUpdatedState(onPushToTalkRelease)
+    val pttDownHandler: () -> Unit = {
+        if (!currentHasMicPerm) {
+            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            currentOnPttPress()
+        }
+    }
+    val pttUpHandler: () -> Unit = {
+        currentOnPttRelease()
     }
 
     Scaffold(
@@ -302,6 +330,7 @@ fun SaathiCompanionScreen(
                     AssistantPhase.PROCESSING -> stringResource(R.string.companion_badge_thinking)
                     AssistantPhase.EXECUTING_TOOL -> stringResource(R.string.companion_badge_executing_tool)
                     AssistantPhase.ASSISTANT_SPEAKING -> stringResource(R.string.companion_badge_speaking)
+                    AssistantPhase.COMPLETED -> stringResource(R.string.companion_badge_completed)
                     AssistantPhase.CONNECTING -> stringResource(R.string.companion_badge_connecting)
                     AssistantPhase.RECONNECTING -> stringResource(R.string.companion_badge_reconnecting)
                     AssistantPhase.ERROR -> stringResource(R.string.companion_badge_offline)
@@ -309,20 +338,56 @@ fun SaathiCompanionScreen(
                 },
                 backgroundColor = when (state.phase) {
                     AssistantPhase.ERROR -> SoftCoralBg
-                    AssistantPhase.ASSISTANT_SPEAKING -> SafeGreenBg
+                    AssistantPhase.ASSISTANT_SPEAKING,
+                    AssistantPhase.COMPLETED -> SafeGreenBg
                     else -> DeepTealContainer
                 },
                 contentColor = when (state.phase) {
                     AssistantPhase.ERROR -> EmergencyRed
-                    AssistantPhase.ASSISTANT_SPEAKING -> SafeGreenAccent
+                    AssistantPhase.ASSISTANT_SPEAKING,
+                    AssistantPhase.COMPLETED -> SafeGreenAccent
                     else -> DeepTeal
                 },
                 showDot = state.isSessionActive
             )
 
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Voice Interaction Mode Selector: Hands-Free vs Push to Talk
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    false to stringResource(R.string.companion_mode_hands_free),
+                    true to stringResource(R.string.companion_mode_push_to_talk)
+                ).forEach { (isPttOption, label) ->
+                    val selected = state.isPushToTalkMode == isPttOption
+                    Surface(
+                        onClick = { onSetPushToTalkMode(isPttOption) },
+                        shape = CircleShape,
+                        color = if (selected) DeepTeal else CardWhite,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (selected) DeepTeal else BorderSoft
+                        )
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                color = if (selected) Color.White else TextSecondary,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
 
             val targetScale = when {
+                state.isPushToTalkPressed -> 1.10f + (state.audioLevel.coerceIn(0f, 1f) * 0.14f)
                 state.phase == AssistantPhase.ASSISTANT_SPEAKING || state.phase == AssistantPhase.LISTENING ->
                     1.0f + (state.audioLevel.coerceIn(0f, 1f) * 0.16f)
                 else -> 1.0f
@@ -344,38 +409,42 @@ fun SaathiCompanionScreen(
                         .scale(animatedScale)
                         .clip(CircleShape)
                         .background(
-                            when (state.phase) {
-                                AssistantPhase.ERROR -> SoftCoralBg
-                                AssistantPhase.ASSISTANT_SPEAKING -> SafeGreenBg
+                            when {
+                                state.isPushToTalkPressed -> SafeGreenBg
+                                state.phase == AssistantPhase.ERROR -> SoftCoralBg
+                                state.phase == AssistantPhase.ASSISTANT_SPEAKING -> SafeGreenBg
                                 else -> DeepTealContainer.copy(alpha = 0.7f)
                             }
                         )
                 )
-                Surface(
-                    onClick = handlePrimaryMicClick,
-                    modifier = Modifier.size(122.dp),
-                    shape = CircleShape,
-                    shadowElevation = 6.dp,
-                    color = when {
-                        state.phase == AssistantPhase.ERROR -> EmergencyRed
-                        state.isSessionActive && state.isMuted -> TextSecondary
-                        state.isSessionActive -> DeepTeal
-                        else -> DeepTeal
-                    }
-                ) {
+                val micCircleColor = when {
+                    state.isPushToTalkPressed -> SafeGreenAccent
+                    state.phase == AssistantPhase.ERROR -> EmergencyRed
+                    state.isSessionActive && state.isMuted -> TextSecondary
+                    else -> DeepTeal
+                }
+                val micContent: @Composable () -> Unit = {
                     Box(contentAlignment = Alignment.Center) {
-                        when (state.phase) {
-                            AssistantPhase.CONNECTING,
-                            AssistantPhase.RECONNECTING,
-                            AssistantPhase.PROCESSING,
-                            AssistantPhase.EXECUTING_TOOL -> {
+                        when {
+                            state.isPushToTalkPressed -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = statusHeadline,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(56.dp)
+                                )
+                            }
+                            state.phase == AssistantPhase.CONNECTING ||
+                                state.phase == AssistantPhase.RECONNECTING ||
+                                state.phase == AssistantPhase.PROCESSING ||
+                                state.phase == AssistantPhase.EXECUTING_TOOL -> {
                                 CircularProgressIndicator(
                                     color = Color.White,
                                     strokeWidth = 3.5.dp,
                                     modifier = Modifier.size(44.dp)
                                 )
                             }
-                            AssistantPhase.ASSISTANT_SPEAKING -> {
+                            state.phase == AssistantPhase.ASSISTANT_SPEAKING -> {
                                 Icon(
                                     imageVector = Icons.Rounded.GraphicEq,
                                     contentDescription = statusHeadline,
@@ -397,6 +466,30 @@ fun SaathiCompanionScreen(
                             }
                         }
                     }
+                }
+                if (state.isPushToTalkMode) {
+                    Surface(
+                        modifier = Modifier
+                            .size(122.dp)
+                            .pushToTalkHoldGesture(
+                                enabled = true,
+                                onPress = pttDownHandler,
+                                onRelease = pttUpHandler
+                            ),
+                        shape = CircleShape,
+                        shadowElevation = 6.dp,
+                        color = micCircleColor,
+                        content = micContent
+                    )
+                } else {
+                    Surface(
+                        onClick = handlePrimaryMicClick,
+                        modifier = Modifier.size(122.dp),
+                        shape = CircleShape,
+                        shadowElevation = 6.dp,
+                        color = micCircleColor,
+                        content = micContent
+                    )
                 }
             }
 
@@ -440,25 +533,56 @@ fun SaathiCompanionScreen(
             ) {
                 if (state.isSessionActive) {
                     if (!state.isTextOnlyMode) {
-                        OutlinedButton(
-                            onClick = onToggleMute,
-                            shape = CircleShape,
-                            border = BorderStroke(1.5.dp, DeepTeal),
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (state.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                                contentDescription = null,
-                                tint = DeepTeal
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(
-                                    if (state.isMuted) R.string.companion_unmute else R.string.companion_mute
-                                ),
-                                color = DeepTeal,
-                                fontWeight = FontWeight.Bold
-                            )
+                        if (state.isPushToTalkMode) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (state.isPushToTalkPressed) SafeGreenAccent else DeepTeal,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .pushToTalkHoldGesture(
+                                        enabled = true,
+                                        onPress = pttDownHandler,
+                                        onRelease = pttUpHandler
+                                    )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Mic,
+                                        contentDescription = null,
+                                        tint = Color.White
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.companion_ptt_hold_button),
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onToggleMute,
+                                shape = CircleShape,
+                                border = BorderStroke(1.5.dp, DeepTeal),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (state.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                    contentDescription = null,
+                                    tint = DeepTeal
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (state.isMuted) R.string.companion_unmute else R.string.companion_mute
+                                    ),
+                                    color = DeepTeal,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                     Button(
@@ -471,6 +595,27 @@ fun SaathiCompanionScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.companion_stop),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else if (state.phase == AssistantPhase.ERROR || state.phase == AssistantPhase.DISCONNECTED) {
+                    Button(
+                        onClick = {
+                            if (!state.hasMicPermission && !state.isTextOnlyMode) {
+                                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                onRetrySession()
+                            }
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = DeepTeal),
+                        modifier = Modifier.heightIn(min = 50.dp)
+                    ) {
+                        Icon(Icons.Rounded.Mic, contentDescription = null, tint = Color.White)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.companion_retry),
                             color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
@@ -593,6 +738,23 @@ fun SaathiCompanionScreen(
             },
             onDismiss = { showSetupDialog = false }
         )
+    }
+}
+
+private fun Modifier.pushToTalkHoldGesture(
+    enabled: Boolean,
+    onPress: () -> Unit,
+    onRelease: () -> Unit
+): Modifier = if (!enabled) {
+    this
+} else {
+    this.pointerInput(enabled) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            onPress()
+            waitForUpOrCancellation()
+            onRelease()
+        }
     }
 }
 

@@ -4,11 +4,16 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.Source
 import com.saathi.app.data.models.BackendUserRole
 import com.saathi.app.data.models.UserAccount
 import com.saathi.app.data.remote.FirebaseBackendClient
 import com.saathi.app.data.remote.awaitResult
 import com.saathi.app.model.HomeShortcutOption
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface AuthOutcome {
     data class Success(val account: UserAccount) : AuthOutcome
@@ -75,10 +80,11 @@ class FirebaseAuthRepository(
             )
         }
 
-        return runCatching {
-            val authRes = auth.createUserWithEmailAndPassword(cleanEmail, password).awaitResult()
+        return try {
+            val authRes = withTimeout(AUTH_TIMEOUT_MS) {
+                auth.createUserWithEmailAndPassword(cleanEmail, password).awaitResult()
+            }
             val uid = authRes.user?.uid ?: return AuthOutcome.Error("Account creation failed.")
-            val token = backend.fetchFcmTokenOrNull()
 
             val userPayload = hashMapOf<String, Any>(
                 "uid" to uid,
@@ -90,13 +96,12 @@ class FirebaseAuthRepository(
                 "createdAt" to Timestamp.now(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (!token.isNullOrBlank()) {
-                userPayload["fcmToken"] = token
-            }
 
             // Spark-plan compatible: `firestore.rules` permits initial create with valid role
             // and locks `role` immutably afterwards.
-            db.collection("users").document(uid).set(userPayload).awaitResult()
+            withTimeout(FIRESTORE_WRITE_TIMEOUT_MS) {
+                db.collection("users").document(uid).set(userPayload).awaitResult()
+            }
 
             if (role == BackendUserRole.ELDERLY) {
                 val honorific = cleanName.split(Regex("\\s+")).firstOrNull()?.ifBlank { null } ?: "Appa"
@@ -118,18 +123,26 @@ class FirebaseAuthRepository(
                     "updatedAtMillis" to System.currentTimeMillis(),
                     "updatedByRole" to "SENIOR"
                 )
-                db.collection("elderlyProfiles").document(uid).set(profilePayload).awaitResult()
+                withTimeout(FIRESTORE_WRITE_TIMEOUT_MS) {
+                    db.collection("elderlyProfiles").document(uid).set(profilePayload).awaitResult()
+                }
             }
 
-            val snap = db.collection("users").document(uid).get().awaitResult()
-            val account = snap.toUserAccount() ?: UserAccount(
+            val snap = withTimeoutOrNull(FIRESTORE_READ_TIMEOUT_MS) {
+                runCatching { db.collection("users").document(uid).get().awaitResult() }.getOrNull()
+            }
+            val account = snap?.toUserAccount() ?: UserAccount(
                 uid = uid,
                 name = cleanName,
                 email = cleanEmail,
                 role = role
             )
             AuthOutcome.Success(account)
-        }.getOrElse { err ->
+        } catch (_: TimeoutCancellationException) {
+            AuthOutcome.Error("Account setup timed out (Firebase quota or slow connection). Please try again shortly.")
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Throwable) {
             AuthOutcome.Error(err.localizedMessage ?: "Registration failed. Please try again.")
         }
     }
@@ -158,12 +171,21 @@ class FirebaseAuthRepository(
             )
         }
 
-        return runCatching {
-            val authRes = auth.signInWithEmailAndPassword(cleanEmail, password).awaitResult()
+        return try {
+            val authRes = withTimeout(AUTH_TIMEOUT_MS) {
+                auth.signInWithEmailAndPassword(cleanEmail, password).awaitResult()
+            }
             val user = authRes.user ?: return AuthOutcome.Error("Sign in failed.")
-            user.getIdToken(true).awaitResult()
 
-            val userSnap = db.collection("users").document(user.uid).get().awaitResult()
+            val userSnap = withTimeoutOrNull(FIRESTORE_READ_TIMEOUT_MS) {
+                runCatching { db.collection("users").document(user.uid).get().awaitResult() }.getOrNull()
+            } ?: runCatching {
+                db.collection("users").document(user.uid).get(Source.CACHE).awaitResult()
+            }.getOrNull()
+                ?: return AuthOutcome.Error(
+                    "Could not load your account profile right now. Check connection or Firebase quota and try again."
+                )
+
             val account = userSnap.toUserAccount()
                 ?: return AuthOutcome.Error("Account profile missing. Please contact support or re-register.")
 
@@ -174,9 +196,13 @@ class FirebaseAuthRepository(
                 )
             }
 
-            syncFcmToken()
+            // Never block login on FCM/WriteStream (syncFcmToken runs asynchronously after entering).
             AuthOutcome.Success(account)
-        }.getOrElse { err ->
+        } catch (_: TimeoutCancellationException) {
+            AuthOutcome.Error("Sign in timed out. Please check your internet connection and try again.")
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Throwable) {
             AuthOutcome.Error(err.localizedMessage ?: "Invalid email or password.")
         }
     }
@@ -185,9 +211,13 @@ class FirebaseAuthRepository(
         val auth: FirebaseAuth = backend.auth ?: return null
         val db = backend.firestore ?: return null
         val user = auth.currentUser ?: return null
-        return runCatching {
-            val snap = db.collection("users").document(user.uid).get().awaitResult()
-            snap.toUserAccount()?.also { syncFcmToken() }
+        return withTimeoutOrNull(FIRESTORE_READ_TIMEOUT_MS) {
+            runCatching {
+                val snap = db.collection("users").document(user.uid).get().awaitResult()
+                snap.toUserAccount()
+            }.getOrNull()
+        } ?: runCatching {
+            db.collection("users").document(user.uid).get(Source.CACHE).awaitResult().toUserAccount()
         }.getOrNull()
     }
 
@@ -195,11 +225,19 @@ class FirebaseAuthRepository(
         val uid = backend.auth?.currentUser?.uid ?: return
         val db = backend.firestore ?: return
         val activeToken = token ?: backend.fetchFcmTokenOrNull() ?: return
-        runCatching {
-            db.collection("users").document(uid)
-                .update(mapOf("fcmToken" to activeToken))
-                .awaitResult()
+        withTimeoutOrNull(4_000L) {
+            runCatching {
+                db.collection("users").document(uid)
+                    .update(mapOf("fcmToken" to activeToken))
+                    .awaitResult()
+            }
         }
+    }
+
+    private companion object {
+        const val AUTH_TIMEOUT_MS = 15_000L
+        const val FIRESTORE_READ_TIMEOUT_MS = 8_000L
+        const val FIRESTORE_WRITE_TIMEOUT_MS = 10_000L
     }
 
     override fun logout() {

@@ -10,6 +10,7 @@ import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -57,7 +58,9 @@ class FirebaseBackendClient(
 
     suspend fun fetchFcmTokenOrNull(): String? {
         val msg = messaging ?: return null
-        return runCatching { msg.token.awaitResult() }.getOrNull()
+        return withTimeoutOrNull(4_000L) {
+            runCatching { msg.token.awaitResult() }.getOrNull()
+        }
     }
 }
 

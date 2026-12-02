@@ -11,6 +11,7 @@ enum class AssistantPhase {
     LISTENING,
     PROCESSING,
     ASSISTANT_SPEAKING,
+    COMPLETED,
     EXECUTING_TOOL,
     RECONNECTING,
     ERROR
@@ -43,8 +44,14 @@ data class GeminiVadConfig(
     val endOfSpeechSensitivity: String = "END_SENSITIVITY_LOW",
     val prefixPaddingMs: Int = 200,
     val silenceDurationMs: Int = DEFAULT_SILENCE_DURATION_MS,
-    val turnResponseTimeoutMs: Long = 10_000L,
-    val toolExecutionTimeoutMs: Long = 8_000L
+    val turnResponseTimeoutMs: Long = 12_000L,
+    val toolExecutionTimeoutMs: Long = 8_000L,
+    val minSpeechRmsThreshold: Float = 0.022f,
+    val noiseFloorMultiplier: Float = 2.4f,
+    val minSpeechDurationMs: Long = 220L,
+    val preRollDurationMs: Int = 320,
+    val noAecEchoGateRms: Float = 0.055f,
+    val bargeInMinDurationMs: Long = 180L
 ) {
     companion object {
         const val DEFAULT_SILENCE_DURATION_MS = 1400
@@ -59,6 +66,8 @@ data class AssistantUiState(
     val isSessionActive: Boolean = false,
     val isMuted: Boolean = false,
     val isTextOnlyMode: Boolean = false,
+    val isPushToTalkMode: Boolean = false,
+    val isPushToTalkPressed: Boolean = false,
     val hasMicPermission: Boolean = false,
     val audioLevel: Float = 0f,
     val conversationId: String? = null,

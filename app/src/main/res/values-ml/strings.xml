@@ -296,6 +296,7 @@
     <string name="companion_state_processing">ഞാൻ അത് പരിശോധിക്കട്ടെ.</string>
     <string name="companion_state_executing_tool">വിവരങ്ങൾ സുരക്ഷിതമായി സേവ് ചെയ്യുന്നു…</string>
     <string name="companion_state_speaking">സാഥി മറുപടി പറയുന്നു...</string>
+    <string name="companion_state_completed">അടുത്ത ചോദ്യത്തിന് തയ്യാറാണ്.</string>
     <string name="companion_state_error">കണക്ഷൻ പ്രശ്നം. ദയവായി വീണ്ടും ശ്രമിക്കുക.</string>
     <string name="companion_badge_ready">തയ്യാർ</string>
     <string name="companion_badge_disconnected">വിച്ഛേദിച്ചു</string>
@@ -305,7 +306,14 @@
     <string name="companion_badge_thinking">പരിശോധിക്കുന്നു</string>
     <string name="companion_badge_executing_tool">സേവ് ചെയ്യുന്നു</string>
     <string name="companion_badge_speaking">സംസാരിക്കുന്നു</string>
+    <string name="companion_badge_completed">പൂർത്തിയായി</string>
     <string name="companion_badge_offline">ശ്രദ്ധിക്കുക</string>
+    <string name="companion_retry">വീണ്ടും ശ്രമിക്കുക</string>
+    <string name="companion_mode_hands_free">ഹാൻഡ്‌സ്-ഫ്രീ</string>
+    <string name="companion_mode_push_to_talk">അമർത്തി സംസാരിക്കുക</string>
+    <string name="companion_ptt_idle_hint">മൈക്ക് ബട്ടൺ അമർത്തിപ്പിടിച്ച് സംസാരിക്കൂ</string>
+    <string name="companion_ptt_release_hint">കേൾക്കുന്നു — സംസാരിച്ചുകഴിഞ്ഞാൽ വിടൂ</string>
+    <string name="companion_ptt_hold_button">അമർത്തി സംസാരിക്കൂ</string>
     <string name="companion_start_talking">സംസാരിക്കുക</string>
     <string name="companion_stop">നിർത്തുക</string>
     <string name="companion_mute">മ്യൂട്ട്</string>

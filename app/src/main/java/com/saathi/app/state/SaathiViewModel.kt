@@ -640,36 +640,54 @@ class SaathiViewModel(
             return
         }
 
+        if (_uiState.value.isAuthenticating) return
+
         _uiState.update { it.copy(isAuthenticating = true, authErrorMessage = null, selectedRole = role) }
         val backendRole = BackendUserRole.fromUiRole(role)
         scope.launch {
-            val outcome = if (createAccount) {
-                gateway.registerAccount(
-                    name = name,
-                    email = email,
-                    password = password,
-                    role = backendRole
-                )
-            } else {
-                gateway.loginAccount(
-                    email = email,
-                    password = password,
-                    expectedRole = backendRole
-                )
-            }
-
-            when (outcome) {
-                is AuthOutcome.Success -> {
-                    onAccountSignedIn(outcome.account)
-                    onAuthenticated()
+            var completedSuccess = false
+            try {
+                val outcome = if (createAccount) {
+                    gateway.registerAccount(
+                        name = name,
+                        email = email,
+                        password = password,
+                        role = backendRole
+                    )
+                } else {
+                    gateway.loginAccount(
+                        email = email,
+                        password = password,
+                        expectedRole = backendRole
+                    )
                 }
-                is AuthOutcome.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            isAuthenticating = false,
-                            authErrorMessage = outcome.message
-                        )
+
+                when (outcome) {
+                    is AuthOutcome.Success -> {
+                        completedSuccess = true
+                        onAccountSignedIn(outcome.account)
+                        onAuthenticated()
                     }
+                    is AuthOutcome.Error -> {
+                        _uiState.update {
+                            it.copy(
+                                isAuthenticating = false,
+                                authErrorMessage = outcome.message
+                            )
+                        }
+                    }
+                }
+            } catch (err: Throwable) {
+                if (err is kotlinx.coroutines.CancellationException) throw err
+                _uiState.update {
+                    it.copy(
+                        isAuthenticating = false,
+                        authErrorMessage = err.localizedMessage ?: "Sign in failed. Please try again."
+                    )
+                }
+            } finally {
+                if (!completedSuccess && _uiState.value.isAuthenticating) {
+                    _uiState.update { it.copy(isAuthenticating = false) }
                 }
             }
         }
@@ -710,6 +728,7 @@ class SaathiViewModel(
             )
         }
         scope.launch { prefsGateway?.saveConfig(updatedCfg) }
+        scope.launch { authGateway?.syncFcmToken() }
 
         if (account.role == BackendUserRole.ELDERLY) {
             startRealtimeListeners(account.uid)

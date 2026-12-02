@@ -296,6 +296,7 @@
     <string name="companion_state_processing">मैं अभी जांच कर रहा हूँ।</string>
     <string name="companion_state_executing_tool">जानकारी सुरक्षित सहेजी जा रही है…</string>
     <string name="companion_state_speaking">साथी जवाब दे रहा है...</string>
+    <string name="companion_state_completed">अगले सवाल के लिए तैयार।</string>
     <string name="companion_state_error">कनेक्शन समस्या। कृपया फिर से प्रयास करें।</string>
     <string name="companion_badge_ready">तैयार</string>
     <string name="companion_badge_disconnected">डिस्कनेक्टेड</string>
@@ -305,7 +306,14 @@
     <string name="companion_badge_thinking">जांच रहा है</string>
     <string name="companion_badge_executing_tool">सहेज रहा है</string>
     <string name="companion_badge_speaking">बोल रहा है</string>
+    <string name="companion_badge_completed">पूरा हुआ</string>
     <string name="companion_badge_offline">ध्यान दें</string>
+    <string name="companion_retry">पुनः प्रयास करें</string>
+    <string name="companion_mode_hands_free">हैंड्स-फ़्री</string>
+    <string name="companion_mode_push_to_talk">दबाकर बोलें</string>
+    <string name="companion_ptt_idle_hint">माइक बटन दबाए रखें और बोलें</string>
+    <string name="companion_ptt_release_hint">सुन रहा हूँ — बोलने के बाद छोड़ें</string>
+    <string name="companion_ptt_hold_button">दबाकर बोलें</string>
     <string name="companion_start_talking">बात शुरू करें</string>
     <string name="companion_stop">रोकें</string>
     <string name="companion_mute">म्यूट</string>

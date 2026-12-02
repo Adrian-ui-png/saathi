@@ -30,7 +30,9 @@ data class GeminiLiveSessionConfig(
     val webSocketUrl: String,
     val constraintsLocked: Boolean,
     val systemPrompt: String,
-    val vadConfig: GeminiVadConfig = GeminiVadConfig()
+    val vadConfig: GeminiVadConfig = GeminiVadConfig(),
+    val isTextOnly: Boolean = false,
+    val isPushToTalkMode: Boolean = false
 )
 
 sealed class GeminiTokenFetchResult {

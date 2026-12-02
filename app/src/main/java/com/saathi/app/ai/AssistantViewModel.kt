@@ -48,8 +48,14 @@ class AssistantViewModel(
 
     private var streamingAssistantMsgId: String? = null
     private var userEndedManually: Boolean = false
+    private var wasActiveBeforeBackground: Boolean = false
+    private var pendingPttHoldOnConnect: Boolean = false
     private var reconnectAttempts: Int = 0
+    private var sessionToken: Long = 0L
     private var connectJob: Job? = null
+    private var reconnectJob: Job? = null
+    private var lastTextSentAtMs: Long = 0L
+    private var lastTextSentContent: String = ""
 
     private val toolHandler = AssistantToolHandler(
         saathiViewModel = saathiViewModel,
@@ -167,13 +173,54 @@ class AssistantViewModel(
     }
 
     fun startVoiceConversation(textOnly: Boolean = false) {
-        val currentPhase = _uiState.value.phase
-        if (currentPhase == AssistantPhase.CONNECTING || currentPhase == AssistantPhase.RECONNECTING) {
+        val currentState = _uiState.value
+        val currentPhase = currentState.phase
+        if (currentPhase == AssistantPhase.CONNECTING ||
+            currentPhase == AssistantPhase.RECONNECTING ||
+            (currentState.isSessionActive && currentPhase != AssistantPhase.ERROR && currentPhase != AssistantPhase.DISCONNECTED)
+        ) {
+            SaathiLiveDiagnostics.logEvent("START_IGNORED", "phase=$currentPhase active=${currentState.isSessionActive}")
             return
         }
         userEndedManually = false
+        wasActiveBeforeBackground = false
         reconnectAttempts = 0
+        reconnectJob?.cancel()
         connectVoiceSession(textOnly = textOnly, isReconnect = false)
+    }
+
+    fun retryLastSession() {
+        val wasTextOnly = _uiState.value.isTextOnlyMode
+        userEndedManually = false
+        reconnectAttempts = 0
+        reconnectJob?.cancel()
+        connectJob?.cancel()
+        connectVoiceSession(textOnly = wasTextOnly, isReconnect = false)
+    }
+
+    fun onAppBackgrounded() {
+        val state = _uiState.value
+        val wasVoiceRunning = (state.isSessionActive ||
+            state.phase == AssistantPhase.CONNECTING ||
+            state.phase == AssistantPhase.RECONNECTING) && !state.isTextOnlyMode
+        wasActiveBeforeBackground = wasVoiceRunning
+        if (wasVoiceRunning || state.isSessionActive) {
+            SaathiLiveDiagnostics.logEvent("LIFECYCLE_BACKGROUND", "wasVoiceRunning=$wasVoiceRunning")
+            stopConversation(preserveBackgroundResumeFlag = wasVoiceRunning)
+        }
+    }
+
+    fun onAppForegrounded() {
+        if (wasActiveBeforeBackground) {
+            wasActiveBeforeBackground = false
+            SaathiLiveDiagnostics.logEvent("LIFECYCLE_FOREGROUND", "resumingVoice=true")
+            startVoiceConversation(textOnly = false)
+        }
+    }
+
+    fun onScreenExited() {
+        wasActiveBeforeBackground = false
+        stopConversation()
     }
 
     private fun connectVoiceSession(textOnly: Boolean, isReconnect: Boolean) {
@@ -184,6 +231,7 @@ class AssistantViewModel(
                 _uiState.update {
                     it.copy(
                         phase = AssistantPhase.ERROR,
+                        isSessionActive = false,
                         errorType = AssistantErrorType.MIC_PERMISSION_DENIED,
                         errorMessage = "Please allow microphone access so Saathi can hear you, or use the text box below."
                     )
@@ -198,7 +246,9 @@ class AssistantViewModel(
             .ifBlank { appState.elderlyProfile.honorificName }
             .ifBlank { "Friend" }
         val contactCount = appState.closeContacts.size
+        val activeToken = ++sessionToken
 
+        reconnectJob?.cancel()
         connectJob?.cancel()
         connectJob = scope.launch {
             val targetPhase = if (isReconnect) AssistantPhase.RECONNECTING else AssistantPhase.CONNECTING
@@ -225,6 +275,7 @@ class AssistantViewModel(
                 )
             ) {
                 is GeminiTokenFetchResult.Error -> {
+                    if (activeToken != sessionToken) return@launch
                     transitionPhase(AssistantPhase.ERROR)
                     _uiState.update {
                         it.copy(
@@ -238,14 +289,21 @@ class AssistantViewModel(
                 }
 
                 is GeminiTokenFetchResult.Success -> {
+                    if (activeToken != sessionToken) return@launch
+                    val isPtt = _uiState.value.isPushToTalkMode
                     conversationManager.startSession(
-                        config = tokenResult.config,
+                        config = tokenResult.config.copy(
+                            isTextOnly = textOnly,
+                            isPushToTalkMode = isPtt
+                        ),
                         toolHandler = toolHandler,
                         listener = object : ConversationListener {
                             override fun onConnected() {
+                                if (activeToken != sessionToken) return
                                 reconnectAttempts = 0
                                 streamingAssistantMsgId = null
-                                val connectedPhase = if (textOnly) AssistantPhase.IDLE else AssistantPhase.LISTENING
+                                val isPttNow = _uiState.value.isPushToTalkMode
+                                val connectedPhase = if (textOnly || isPttNow) AssistantPhase.IDLE else AssistantPhase.LISTENING
                                 transitionPhase(connectedPhase)
                                 _uiState.update {
                                     it.copy(
@@ -255,9 +313,16 @@ class AssistantViewModel(
                                         errorMessage = null
                                     )
                                 }
+                                if (!textOnly && isPttNow && pendingPttHoldOnConnect) {
+                                    pendingPttHoldOnConnect = false
+                                    scope.launch {
+                                        conversationManager.beginPushToTalk()
+                                    }
+                                }
                             }
 
                             override fun onPhaseChanged(phase: AssistantPhase) {
+                                if (activeToken != sessionToken) return
                                 _uiState.update { state ->
                                     if (!state.isSessionActive &&
                                         (phase == AssistantPhase.IDLE || phase == AssistantPhase.DISCONNECTED) &&
@@ -272,6 +337,7 @@ class AssistantViewModel(
                             }
 
                             override fun onMessageReceived(isUser: Boolean, text: String, isPartial: Boolean) {
+                                if (activeToken != sessionToken) return
                                 if (isUser) {
                                     if (isPartial) {
                                         _uiState.update { it.copy(liveUserTranscript = text) }
@@ -285,15 +351,19 @@ class AssistantViewModel(
                             }
 
                             override fun onAudioLevelChanged(level: Float) {
+                                if (activeToken != sessionToken) return
                                 _uiState.update { it.copy(audioLevel = level) }
                             }
 
                             override fun onError(type: AssistantErrorType, message: String) {
+                                if (activeToken != sessionToken) return
+                                pendingPttHoldOnConnect = false
                                 transitionPhase(AssistantPhase.ERROR)
                                 _uiState.update {
                                     it.copy(
                                         phase = AssistantPhase.ERROR,
                                         isSessionActive = false,
+                                        isPushToTalkPressed = false,
                                         audioLevel = 0f,
                                         errorType = type,
                                         errorMessage = message,
@@ -303,6 +373,8 @@ class AssistantViewModel(
                             }
 
                             override fun onDisconnected(wasUnexpected: Boolean, reason: String?) {
+                                if (activeToken != sessionToken) return
+                                pendingPttHoldOnConnect = false
                                 streamingAssistantMsgId = null
                                 val canReconnect = wasUnexpected &&
                                     !userEndedManually &&
@@ -326,9 +398,10 @@ class AssistantViewModel(
                                             errorMessage = "Connection dropped. Reconnecting to Saathi..."
                                         )
                                     }
-                                    scope.launch {
+                                    reconnectJob?.cancel()
+                                    reconnectJob = scope.launch {
                                         delay(1200L)
-                                        if (!userEndedManually) {
+                                        if (!userEndedManually && activeToken == sessionToken) {
                                             connectVoiceSession(textOnly = textOnly, isReconnect = true)
                                         }
                                     }
@@ -344,6 +417,7 @@ class AssistantViewModel(
                                 _uiState.update { state ->
                                     state.copy(
                                         isSessionActive = false,
+                                        isPushToTalkPressed = false,
                                         audioLevel = 0f,
                                         liveUserTranscript = "",
                                         phase = nextPhase
@@ -357,9 +431,15 @@ class AssistantViewModel(
         }
     }
 
-    fun stopConversation() {
+    fun stopConversation(preserveBackgroundResumeFlag: Boolean = false) {
+        if (!preserveBackgroundResumeFlag) {
+            wasActiveBeforeBackground = false
+        }
+        pendingPttHoldOnConnect = false
         userEndedManually = true
+        sessionToken++
         connectJob?.cancel()
+        reconnectJob?.cancel()
         streamingAssistantMsgId = null
         transitionPhase(AssistantPhase.IDLE)
         scope.launch {
@@ -367,11 +447,70 @@ class AssistantViewModel(
             _uiState.update {
                 it.copy(
                     isSessionActive = false,
+                    isPushToTalkPressed = false,
                     phase = AssistantPhase.IDLE,
                     audioLevel = 0f,
                     liveUserTranscript = "",
                     isMuted = false
                 )
+            }
+        }
+    }
+
+    fun setPushToTalkMode(enabled: Boolean) {
+        if (_uiState.value.isPushToTalkMode == enabled) return
+        pendingPttHoldOnConnect = false
+        _uiState.update {
+            it.copy(
+                isPushToTalkMode = enabled,
+                isPushToTalkPressed = false,
+                isMuted = if (enabled) false else it.isMuted
+            )
+        }
+        if (conversationManager.isConnected()) {
+            scope.launch {
+                conversationManager.setPushToTalkMode(enabled)
+            }
+        }
+    }
+
+    fun onPushToTalkPress() {
+        if (!_uiState.value.isPushToTalkMode) return
+        refreshMicPermission()
+        if (!_uiState.value.hasMicPermission) {
+            _uiState.update {
+                it.copy(
+                    phase = AssistantPhase.ERROR,
+                    errorType = AssistantErrorType.MIC_PERMISSION_DENIED,
+                    errorMessage = "Please allow microphone access so Saathi can hear you, or use the text box below."
+                )
+            }
+            return
+        }
+
+        pendingPttHoldOnConnect = true
+        _uiState.update { it.copy(isPushToTalkPressed = true, isMuted = false, errorMessage = null, errorType = AssistantErrorType.NONE) }
+
+        if (conversationManager.isConnected()) {
+            pendingPttHoldOnConnect = false
+            scope.launch {
+                conversationManager.beginPushToTalk()
+            }
+        } else {
+            val phase = _uiState.value.phase
+            if (phase != AssistantPhase.CONNECTING && phase != AssistantPhase.RECONNECTING) {
+                startVoiceConversation(textOnly = false)
+            }
+        }
+    }
+
+    fun onPushToTalkRelease() {
+        pendingPttHoldOnConnect = false
+        if (!_uiState.value.isPushToTalkPressed) return
+        _uiState.update { it.copy(isPushToTalkPressed = false) }
+        if (conversationManager.isConnected()) {
+            scope.launch {
+                conversationManager.endPushToTalk()
             }
         }
     }
@@ -388,17 +527,27 @@ class AssistantViewModel(
         val text = rawInput.trim()
         if (text.isEmpty()) return
 
-        appendMessage(isUser = true, text = text)
-
+        val nowMs = System.currentTimeMillis()
+        val curPhase = _uiState.value.phase
         if (conversationManager.isConnected()) {
+            if (curPhase == AssistantPhase.PROCESSING || curPhase == AssistantPhase.EXECUTING_TOOL) {
+                return
+            }
+            if (text == lastTextSentContent && (nowMs - lastTextSentAtMs) < 1500L) {
+                return
+            }
+            lastTextSentContent = text
+            lastTextSentAtMs = nowMs
+            appendMessage(isUser = true, text = text)
             transitionPhase(AssistantPhase.PROCESSING)
-            _uiState.update { it.copy(phase = AssistantPhase.PROCESSING) }
+            _uiState.update { it.copy(phase = AssistantPhase.PROCESSING, errorMessage = null, errorType = AssistantErrorType.NONE) }
             scope.launch {
                 conversationManager.sendTextMessage(text)
             }
             return
         }
 
+        appendMessage(isUser = true, text = text)
         val reply = toolHandler.handleOfflineOrFallbackMessage(text, _uiState.value.activeLanguage)
         appendMessage(isUser = false, text = reply)
     }
@@ -487,8 +636,11 @@ class AssistantViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        wasActiveBeforeBackground = false
         userEndedManually = true
+        sessionToken++
         connectJob?.cancel()
+        reconnectJob?.cancel()
         scope.launch { conversationManager.stopSession() }
     }
 

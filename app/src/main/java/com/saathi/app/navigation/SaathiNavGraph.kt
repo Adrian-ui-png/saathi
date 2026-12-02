@@ -496,12 +496,31 @@ fun SaathiNavGraph(
                 }
 
                 composable(SaathiRoutes.COMPANION) {
+                    DisposableEffect(lifecycleOwner, assistantViewModel) {
+                        val observer = LifecycleEventObserver { _, event ->
+                            when (event) {
+                                Lifecycle.Event.ON_STOP -> assistantViewModel.onAppBackgrounded()
+                                Lifecycle.Event.ON_START -> assistantViewModel.onAppForegrounded()
+                                else -> Unit
+                            }
+                        }
+                        lifecycleOwner.lifecycle.addObserver(observer)
+                        onDispose {
+                            lifecycleOwner.lifecycle.removeObserver(observer)
+                            assistantViewModel.onScreenExited()
+                        }
+                    }
+
                     SaathiCompanionScreen(
                         state = assistantState,
                         onStartVoice = { assistantViewModel.startVoiceConversation(textOnly = false) },
+                        onRetrySession = assistantViewModel::retryLastSession,
                         onMicPermissionResult = assistantViewModel::onMicPermissionResult,
-                        onStopVoice = assistantViewModel::stopConversation,
+                        onStopVoice = { assistantViewModel.stopConversation() },
                         onToggleMute = assistantViewModel::toggleMute,
+                        onSetPushToTalkMode = assistantViewModel::setPushToTalkMode,
+                        onPushToTalkPress = assistantViewModel::onPushToTalkPress,
+                        onPushToTalkRelease = assistantViewModel::onPushToTalkRelease,
                         onSendTextFallback = assistantViewModel::sendTextFallbackMessage,
                         onSaveConnectionConfig = assistantViewModel::saveConnectionConfig,
                         onSaveVadSilenceMs = assistantViewModel::saveVadSilenceDuration,
@@ -512,7 +531,7 @@ fun SaathiNavGraph(
                             navController.navigate(SaathiRoutes.SOS)
                         },
                         onBackClick = {
-                            assistantViewModel.stopConversation()
+                            assistantViewModel.onScreenExited()
                             navController.popBackStack()
                         }
                     )

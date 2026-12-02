@@ -296,6 +296,7 @@
     <string name="companion_state_processing">Let me check that for you.</string>
     <string name="companion_state_executing_tool">Saving your update securely…</string>
     <string name="companion_state_speaking">Saathi is responding...</string>
+    <string name="companion_state_completed">Ready for your next question.</string>
     <string name="companion_state_error">Connection problem. Please try again.</string>
     <string name="companion_badge_ready">Ready</string>
     <string name="companion_badge_disconnected">Disconnected</string>
@@ -305,7 +306,14 @@
     <string name="companion_badge_thinking">Checking</string>
     <string name="companion_badge_executing_tool">Updating</string>
     <string name="companion_badge_speaking">Speaking</string>
+    <string name="companion_badge_completed">Done</string>
     <string name="companion_badge_offline">Attention</string>
+    <string name="companion_retry">Retry</string>
+    <string name="companion_mode_hands_free">Hands-Free</string>
+    <string name="companion_mode_push_to_talk">Push to Talk</string>
+    <string name="companion_ptt_idle_hint">Hold the mic button and speak</string>
+    <string name="companion_ptt_release_hint">Listening — release when done</string>
+    <string name="companion_ptt_hold_button">Hold to Speak</string>
     <string name="companion_start_talking">Start Talking</string>
     <string name="companion_stop">Stop</string>
     <string name="companion_mute">Mute</string>
