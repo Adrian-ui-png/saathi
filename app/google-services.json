@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "252313538930",
-    "project_id": "saathi-v2-4af86",
-    "storage_bucket": "saathi-v2-4af86.firebasestorage.app"
+    "project_number": "904127567338",
+    "project_id": "saathi-v3",
+    "storage_bucket": "saathi-v3.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:252313538930:android:094d55befa06dfcb938deb",
+        "mobilesdk_app_id": "1:904127567338:android:7fb13ff4580f3345be8e93",
         "android_client_info": {
           "package_name": "com.saathi.app"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyBzVDtvmPqrtGZYENtGfGmQEmabbSw1kH0"
+          "current_key": "AIzaSyBfX_kYrHR2fZIiQrAq0Qx2UzCPHG84QW4"
         }
       ],
       "services": {

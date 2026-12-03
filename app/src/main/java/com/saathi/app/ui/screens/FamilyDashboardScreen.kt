@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,12 +57,14 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -156,6 +159,7 @@ fun FamilyDashboardScreen(
 ) {
     var selectedTab by remember { mutableStateOf(FamilyTab.HOME) }
     var subPage by remember { mutableStateOf(FamilySubPage.NONE) }
+    var showProfileDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(subPage) {
         if (subPage == FamilySubPage.LOCATION) {
@@ -225,7 +229,7 @@ fun FamilyDashboardScreen(
                     onRemoteSetupClick = onOpenManageFather,
                     onEditInterestsClick = onOpenEditInterests,
                     onAssignMission = onAssignMission,
-                    onSwitchRole = onSwitchRole
+                    onOpenProfile = { showProfileDialog = true }
                 )
 
                 FamilyTab.HISTORY -> FamilyHistoryTabContent(state = state)
@@ -245,6 +249,80 @@ fun FamilyDashboardScreen(
             }
         }
     }
+
+    if (showProfileDialog) {
+        val displayName = state.currentUser?.name?.ifBlank { state.familyNameInput }
+            ?: state.familyNameInput.ifBlank { "Family Member" }
+        val displayEmail = state.currentUser?.email?.ifBlank { state.familyEmailInput }
+            ?: state.familyEmailInput
+        val connectedSenior = state.remoteConfig.elderlyName
+            .ifBlank { state.remoteConfig.honorificName }
+            .ifBlank { "Not paired yet" }
+        AlertDialog(
+            onDismissRequest = { showProfileDialog = false },
+            containerColor = Color.White,
+            title = {
+                Text(
+                    text = "Family Profile",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    if (displayEmail.isNotBlank()) {
+                        Text(
+                            text = displayEmail,
+                            style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                        )
+                    }
+                    Text(
+                        text = "Connected senior: $connectedSenior",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = DeepTeal)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            showProfileDialog = false
+                            onOpenManageFather()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(stringResource(R.string.family_manage_father_cta))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showProfileDialog = false
+                            onSwitchRole()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_switch_role),
+                            color = EmergencyRed,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showProfileDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -259,7 +337,7 @@ private fun FamilyHomeTabContent(
     onRemoteSetupClick: () -> Unit,
     onEditInterestsClick: () -> Unit,
     onAssignMission: (title: String, scheduledDate: String, scheduledTime: String, onSuccess: () -> Unit) -> Unit,
-    onSwitchRole: () -> Unit
+    onOpenProfile: () -> Unit
 ) {
     val activeAlertCount = state.emergencyAlerts.count { !it.isResolved }
 
@@ -286,7 +364,7 @@ private fun FamilyHomeTabContent(
             )
 
             Surface(
-                onClick = onSwitchRole,
+                onClick = onOpenProfile,
                 modifier = Modifier.size(46.dp),
                 shape = CircleShape,
                 color = DeepTealContainer
@@ -294,7 +372,7 @@ private fun FamilyHomeTabContent(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Person,
-                        contentDescription = stringResource(R.string.settings_switch_role),
+                        contentDescription = "Family Profile",
                         tint = DeepTeal,
                         modifier = Modifier.size(26.dp)
                     )

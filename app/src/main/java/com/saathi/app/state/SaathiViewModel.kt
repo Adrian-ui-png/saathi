@@ -858,27 +858,42 @@ class SaathiViewModel(
 
     fun generateNewPairingCode() {
         val gateway = pairingGateway ?: return
+        if (_uiState.value.isGeneratingPairingCode) return
         _uiState.update { it.copy(isGeneratingPairingCode = true, pairingStatusMessage = null) }
         scope.launch {
-            when (val res = gateway.generatePairingCode()) {
-                is PairingActionResult.Success -> {
-                    val generated = res.value
-                    _uiState.update {
-                        it.copy(
-                            isGeneratingPairingCode = false,
-                            generatedPairingCode = generated,
-                            pairingCodeRemainingSeconds = generated.ttlSeconds
-                        )
+            try {
+                when (val res = gateway.generatePairingCode()) {
+                    is PairingActionResult.Success -> {
+                        val generated = res.value
+                        _uiState.update {
+                            it.copy(
+                                isGeneratingPairingCode = false,
+                                generatedPairingCode = generated,
+                                pairingCodeRemainingSeconds = generated.ttlSeconds
+                            )
+                        }
+                        startPairingCodeTimer(generated.expiresAtMillis)
                     }
-                    startPairingCodeTimer(generated.expiresAtMillis)
+                    is PairingActionResult.Error -> {
+                        _uiState.update {
+                            it.copy(
+                                isGeneratingPairingCode = false,
+                                pairingStatusMessage = res.message
+                            )
+                        }
+                    }
                 }
-                is PairingActionResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            isGeneratingPairingCode = false,
-                            pairingStatusMessage = res.message
-                        )
-                    }
+            } catch (err: Throwable) {
+                if (err is kotlinx.coroutines.CancellationException) throw err
+                _uiState.update {
+                    it.copy(
+                        isGeneratingPairingCode = false,
+                        pairingStatusMessage = err.localizedMessage ?: "Could not generate pairing code."
+                    )
+                }
+            } finally {
+                if (_uiState.value.isGeneratingPairingCode) {
+                    _uiState.update { it.copy(isGeneratingPairingCode = false) }
                 }
             }
         }
@@ -1081,10 +1096,14 @@ class SaathiViewModel(
                         .toSet()
                     _uiState.update { it.copy(submittedPairingRequests = requests) }
 
-                    // On Spark plan, attach approved elderlyUids into users/{familyUid}.linkedElderlyIds
+                    // On Spark plan, attach newly approved elderlyUids into users/{familyUid}.linkedElderlyIds once.
+                    val alreadyLinked = _uiState.value.currentUser?.linkedElderlyIds.orEmpty().toSet() +
+                        _uiState.value.linkedElderlyProfiles.map { it.elderlyId }.toSet()
                     val approved = requests.filter { it.status == PairingRequestStatus.APPROVED }
                     approved.forEach { req ->
-                        familyGateway?.attachLinkedElderlyId(familyUid, req.elderlyUid)
+                        if (req.elderlyUid !in alreadyLinked) {
+                            familyGateway?.attachLinkedElderlyId(familyUid, req.elderlyUid)
+                        }
                         if (req.requestId !in prevApprovedIds && prevApprovedIds.isNotEmpty()) {
                             appContext?.let { ctx ->
                                 SaathiNotificationManager.showNotification(
@@ -1331,6 +1350,7 @@ class SaathiViewModel(
                         state.copy(wellbeing = next)
                     }
                     wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+                    refreshCompanionIntelligenceOnActivity(syncToCloud = false)
                 }
             }
 
@@ -1465,6 +1485,7 @@ class SaathiViewModel(
                         )
                     }
                     wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+                    refreshCompanionIntelligenceOnActivity(syncToCloud = false)
                 }
             }
 
@@ -1498,6 +1519,7 @@ class SaathiViewModel(
                             )
                         }
                         wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
+                        refreshCompanionIntelligenceOnActivity(syncToCloud = false)
                     }
                 }
             }
@@ -1505,9 +1527,21 @@ class SaathiViewModel(
 
         missionsGateway?.let { mGw ->
             familyMissionsJob?.cancel()
-            _uiState.update { it.copy(isMissionsLoading = true) }
+            val isLocalProfile = elderlyId.isBlank() || elderlyId.startsWith("local-") || elderlyId == "default-appa-profile"
+            _uiState.update { it.copy(isMissionsLoading = !isLocalProfile) }
             familyMissionsJob = scope.launch {
+                val loadingFallbackJob = if (!isLocalProfile) {
+                    launch {
+                        delay(5_000L)
+                        if (_uiState.value.isMissionsLoading) {
+                            _uiState.update { it.copy(isMissionsLoading = false) }
+                        }
+                    }
+                } else {
+                    null
+                }
                 mGw.observeMissions(elderlyId).collect { tasks ->
+                    loadingFallbackJob?.cancel()
                     val topPendingTitle = tasks
                         .firstOrNull { it.status == FamilyTaskStatus.PENDING }
                         ?.title
@@ -1518,6 +1552,7 @@ class SaathiViewModel(
                             familyAssignedMission = topPendingTitle
                         )
                     }
+                    refreshCompanionIntelligenceOnActivity(syncToCloud = false)
                 }
             }
         }
@@ -1544,6 +1579,7 @@ class SaathiViewModel(
                 intelGw.observePrivacySettings(elderlyId).collect { settings ->
                     _uiState.update { it.copy(privacySharingSettings = settings) }
                     intelligenceLocalStore?.savePrivacySettings(settings)
+                    refreshCompanionIntelligenceOnActivity(syncToCloud = false)
                 }
             }
 
@@ -1566,6 +1602,7 @@ class SaathiViewModel(
                         )
                     }
                     intelligenceLocalStore?.saveDailySnapshots(merged)
+                    refreshCompanionIntelligenceOnActivity(syncToCloud = false)
                 }
             }
 
@@ -2838,6 +2875,7 @@ class SaathiViewModel(
                 wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
             }
         }
+        refreshCompanionIntelligenceOnActivity()
         return item
     }
 
@@ -3615,7 +3653,12 @@ class SaathiViewModel(
             wellbeing = state.wellbeing,
             todayIso = today
         )
-        val dailyReport = CompanionIntelligenceEngine.buildDailyReport(
+        val existingCloudSharedMemories = if (state.selectedRole == UserRole.FAMILY && state.companionMemories.isEmpty()) {
+            state.familyDailyReports.firstOrNull { it.dateIso == today }?.sharedMemories.orEmpty()
+        } else {
+            emptyList()
+        }
+        val rawDailyReport = CompanionIntelligenceEngine.buildDailyReport(
             dateIso = today,
             snapshot = todaySnapshot,
             wellbeing = state.wellbeing,
@@ -3624,6 +3667,14 @@ class SaathiViewModel(
             routine = routine,
             privacy = state.privacySharingSettings
         )
+        val dailyReport = if (existingCloudSharedMemories.isNotEmpty() && rawDailyReport.sharedMemories.isEmpty()) {
+            rawDailyReport.copy(
+                sharedMemories = existingCloudSharedMemories,
+                hasRecordedActivity = true
+            )
+        } else {
+            rawDailyReport
+        }
         val weeklyReport = CompanionIntelligenceEngine.buildWeeklyReport(
             endDateIso = today,
             snapshots = nextSnapshots,

@@ -97,10 +97,11 @@ class FirebaseAuthRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             )
 
-            // Spark-plan compatible: `firestore.rules` permits initial create with valid role
-            // and locks `role` immutably afterwards.
-            withTimeout(FIRESTORE_WRITE_TIMEOUT_MS) {
-                db.collection("users").document(uid).set(userPayload).awaitResult()
+            // Spark-plan compatible: queue Firestore user & profile creation locally right away,
+            // and never block or fail signup after Firebase Auth succeeds if WriteStream is slow/congested.
+            val userDocTask = db.collection("users").document(uid).set(userPayload)
+            withTimeoutOrNull(FIRESTORE_SIGNUP_SYNC_TIMEOUT_MS) {
+                runCatching { userDocTask.awaitResult() }
             }
 
             if (role == BackendUserRole.ELDERLY) {
@@ -123,14 +124,18 @@ class FirebaseAuthRepository(
                     "updatedAtMillis" to System.currentTimeMillis(),
                     "updatedByRole" to "SENIOR"
                 )
-                withTimeout(FIRESTORE_WRITE_TIMEOUT_MS) {
-                    db.collection("elderlyProfiles").document(uid).set(profilePayload).awaitResult()
+                val profileTask = db.collection("elderlyProfiles").document(uid).set(profilePayload)
+                withTimeoutOrNull(FIRESTORE_SIGNUP_SYNC_TIMEOUT_MS) {
+                    runCatching { profileTask.awaitResult() }
                 }
             }
 
-            val snap = withTimeoutOrNull(FIRESTORE_READ_TIMEOUT_MS) {
+            val snap = withTimeoutOrNull(1_500L) {
                 runCatching { db.collection("users").document(uid).get().awaitResult() }.getOrNull()
-            }
+            } ?: runCatching {
+                db.collection("users").document(uid).get(Source.CACHE).awaitResult()
+            }.getOrNull()
+
             val account = snap?.toUserAccount() ?: UserAccount(
                 uid = uid,
                 name = cleanName,
@@ -139,7 +144,7 @@ class FirebaseAuthRepository(
             )
             AuthOutcome.Success(account)
         } catch (_: TimeoutCancellationException) {
-            AuthOutcome.Error("Account setup timed out (Firebase quota or slow connection). Please try again shortly.")
+            AuthOutcome.Error("Account creation timed out. Please check your internet connection and try again.")
         } catch (ce: CancellationException) {
             throw ce
         } catch (err: Throwable) {
@@ -239,7 +244,7 @@ class FirebaseAuthRepository(
     private companion object {
         const val AUTH_TIMEOUT_MS = 15_000L
         const val FIRESTORE_READ_TIMEOUT_MS = 8_000L
-        const val FIRESTORE_WRITE_TIMEOUT_MS = 10_000L
+        const val FIRESTORE_SIGNUP_SYNC_TIMEOUT_MS = 3_500L
     }
 
     override fun logout() {

@@ -1792,14 +1792,22 @@ private fun SeniorSettingsTabContent(
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
             ) {
-                Text(
-                    text = stringResource(R.string.pairing_generate_code),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.titleSmall.copy(
+                if (state.isGeneratingPairingCode) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
                         color = Color.White,
-                        fontWeight = FontWeight.Bold
+                        strokeWidth = 2.5.dp
                     )
-                )
+                } else {
+                    Text(
+                        text = stringResource(R.string.pairing_generate_code),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
             }
 
             if (state.pairingStatusMessage != null) {

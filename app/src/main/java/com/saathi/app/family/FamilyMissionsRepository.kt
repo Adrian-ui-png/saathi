@@ -40,7 +40,11 @@ class FirebaseFamilyMissionsRepository(
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(40)
                 .addSnapshotListener { snapshot, error ->
-                    if (error != null || snapshot == null) return@addSnapshotListener
+                    if (error != null) {
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    if (snapshot == null) return@addSnapshotListener
                     val tasks = snapshot.documents.mapNotNull { it.toFamilyMissionTask(elderlyUid) }
                     trySend(tasks)
                 }

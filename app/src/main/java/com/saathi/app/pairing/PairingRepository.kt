@@ -10,10 +10,13 @@ import com.saathi.app.data.models.PairingRequestStatus
 import com.saathi.app.data.remote.FirebaseBackendClient
 import com.saathi.app.data.remote.awaitResult
 import com.saathi.app.model.ContactRelationship
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.withTimeout
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Date
@@ -72,7 +75,26 @@ class FirebasePairingRepository(
         }
 
         val codeHash = hashCode(plainCode)
-        return runCatching {
+        return try {
+            // Self-heal missing users/{uid} doc if an earlier interrupted signup left only Auth created.
+            val userRef = db.collection("users").document(elderlyUid)
+            val userSnap = kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                runCatching { userRef.get().awaitResult() }.getOrNull()
+            }
+            if (userSnap != null && !userSnap.exists()) {
+                val repairPayload = mapOf(
+                    "uid" to elderlyUid,
+                    "name" to (auth.currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "Senior"),
+                    "email" to (auth.currentUser?.email ?: ""),
+                    "role" to "elderly",
+                    "linkedElderlyIds" to emptyList<String>(),
+                    "createdAt" to Timestamp.now()
+                )
+                kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                    runCatching { userRef.set(repairPayload).awaitResult() }
+                }
+            }
+
             val payload = mapOf(
                 "codeHash" to codeHash,
                 "elderlyUid" to elderlyUid,
@@ -80,7 +102,9 @@ class FirebasePairingRepository(
                 "createdAt" to Timestamp(Date(nowMs)),
                 "expiresAt" to Timestamp(Date(expiresAtMs))
             )
-            db.collection("pairingCodes").document(codeHash).set(payload).awaitResult()
+            withTimeout(PAIRING_WRITE_TIMEOUT_MS) {
+                db.collection("pairingCodes").document(codeHash).set(payload).awaitResult()
+            }
             PairingActionResult.Success(
                 GeneratedPairingCode(
                     code = plainCode,
@@ -88,7 +112,13 @@ class FirebasePairingRepository(
                     ttlSeconds = 600
                 )
             )
-        }.getOrElse { err ->
+        } catch (_: TimeoutCancellationException) {
+            PairingActionResult.Error(
+                "Could not reach server to create pairing code (slow connection or Firebase quota). Please try again."
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Throwable) {
             PairingActionResult.Error(err.localizedMessage ?: "Could not save pairing code.")
         }
     }
@@ -113,89 +143,95 @@ class FirebasePairingRepository(
         val codeHash = hashCode(cleanCode)
         val nowMs = System.currentTimeMillis()
 
-        return runCatching {
-            // Check rate limit (max 5 attempts per 15 minutes)
-            val limitRef = db.collection("pairingAttemptLimits").document(familyUid)
-            val limitSnap = limitRef.get().awaitResult()
-            var windowStart = nowMs
-            var attempts = 0
-            if (limitSnap.exists()) {
-                val prevStart = limitSnap.getLong("windowStartMillis") ?: 0L
-                val prevAttempts = (limitSnap.getLong("attempts") ?: 0L).toInt()
-                if (nowMs - prevStart < 15 * 60 * 1000L) {
-                    windowStart = prevStart
-                    attempts = prevAttempts
+        return try {
+            withTimeout(PAIRING_REQUEST_TIMEOUT_MS) {
+                // Check rate limit (max 5 attempts per 15 minutes)
+                val limitRef = db.collection("pairingAttemptLimits").document(familyUid)
+                val limitSnap = limitRef.get().awaitResult()
+                var windowStart = nowMs
+                var attempts = 0
+                if (limitSnap.exists()) {
+                    val prevStart = limitSnap.getLong("windowStartMillis") ?: 0L
+                    val prevAttempts = (limitSnap.getLong("attempts") ?: 0L).toInt()
+                    if (nowMs - prevStart < 15 * 60 * 1000L) {
+                        windowStart = prevStart
+                        attempts = prevAttempts
+                    }
                 }
-            }
-            if (attempts >= 5) {
-                return PairingActionResult.Error(
-                    "Too many pairing attempts. Please wait 15 minutes before trying again."
-                )
-            }
-            limitRef.set(
-                mapOf(
-                    "windowStartMillis" to windowStart,
-                    "attempts" to (attempts + 1),
-                    "lastAttemptMillis" to nowMs
-                )
-            ).awaitResult()
-
-            val userSnap = db.collection("users").document(familyUid).get().awaitResult()
-            val familyName = userSnap.getString("name")?.ifBlank { null } ?: "Family Member"
-            val familyEmail = userSnap.getString("email") ?: (familyUser.email ?: "")
-
-            val codeRef = db.collection("pairingCodes").document(codeHash)
-            val requestRef = db.collection("pairingRequests").document()
-
-            db.runTransaction { tx ->
-                val codeSnap = tx.get(codeRef)
-                if (!codeSnap.exists()) {
-                    throw IllegalStateException("Invalid 8-digit pairing code.")
-                }
-                val elderlyUid = codeSnap.getString("elderlyUid")
-                    ?: throw IllegalStateException("Invalid pairing code.")
-                val used = codeSnap.getBoolean("used") ?: false
-                val expiresAt = codeSnap.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
-
-                if (used) {
-                    throw IllegalStateException("This pairing code has already been used.")
-                }
-                if (expiresAt <= System.currentTimeMillis()) {
-                    throw IllegalStateException("This pairing code has expired. Ask for a new code.")
-                }
-                if (elderlyUid == familyUid) {
-                    throw IllegalStateException("You cannot connect an account to itself.")
-                }
-
-                tx.update(
-                    codeRef,
-                    mapOf(
-                        "used" to true,
-                        "usedBy" to familyUid,
-                        "usedAt" to Timestamp(Date(nowMs))
+                if (attempts >= 5) {
+                    return@withTimeout PairingActionResult.Error(
+                        "Too many pairing attempts. Please wait 15 minutes before trying again."
                     )
-                )
-
-                tx.set(
-                    requestRef,
+                }
+                limitRef.set(
                     mapOf(
-                        "codeHash" to codeHash,
-                        "elderlyUid" to elderlyUid,
-                        "familyUid" to familyUid,
-                        "familyName" to familyName,
-                        "familyEmail" to familyEmail,
-                        "relationship" to relationship.name,
-                        "status" to PairingRequestStatus.PENDING.raw,
-                        "createdAt" to Timestamp(Date(nowMs)),
-                        "expiresAt" to Timestamp(Date(nowMs + 24 * 60 * 60 * 1000L)),
-                        "approvedAt" to null
+                        "windowStartMillis" to windowStart,
+                        "attempts" to (attempts + 1),
+                        "lastAttemptMillis" to nowMs
                     )
-                )
-                requestRef.id
-            }.awaitResult()
+                ).awaitResult()
 
-            PairingActionResult.Success(requestRef.id)
-        }.getOrElse { err ->
+                val userSnap = db.collection("users").document(familyUid).get().awaitResult()
+                val familyName = userSnap.getString("name")?.ifBlank { null } ?: "Family Member"
+                val familyEmail = userSnap.getString("email") ?: (familyUser.email ?: "")
+
+                val codeRef = db.collection("pairingCodes").document(codeHash)
+                val requestRef = db.collection("pairingRequests").document()
+
+                db.runTransaction { tx ->
+                    val codeSnap = tx.get(codeRef)
+                    if (!codeSnap.exists()) {
+                        throw IllegalStateException("Invalid 8-digit pairing code.")
+                    }
+                    val elderlyUid = codeSnap.getString("elderlyUid")
+                        ?: throw IllegalStateException("Invalid pairing code.")
+                    val used = codeSnap.getBoolean("used") ?: false
+                    val expiresAt = codeSnap.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+
+                    if (used) {
+                        throw IllegalStateException("This pairing code has already been used.")
+                    }
+                    if (expiresAt <= System.currentTimeMillis()) {
+                        throw IllegalStateException("This pairing code has expired. Ask for a new code.")
+                    }
+                    if (elderlyUid == familyUid) {
+                        throw IllegalStateException("You cannot connect an account to itself.")
+                    }
+
+                    tx.update(
+                        codeRef,
+                        mapOf(
+                            "used" to true,
+                            "usedBy" to familyUid,
+                            "usedAt" to Timestamp(Date(nowMs))
+                        )
+                    )
+
+                    tx.set(
+                        requestRef,
+                        mapOf(
+                            "codeHash" to codeHash,
+                            "elderlyUid" to elderlyUid,
+                            "familyUid" to familyUid,
+                            "familyName" to familyName,
+                            "familyEmail" to familyEmail,
+                            "relationship" to relationship.name,
+                            "status" to PairingRequestStatus.PENDING.raw,
+                            "createdAt" to Timestamp(Date(nowMs)),
+                            "expiresAt" to Timestamp(Date(nowMs + 24 * 60 * 60 * 1000L)),
+                            "approvedAt" to null
+                        )
+                    )
+                    requestRef.id
+                }.awaitResult()
+
+                PairingActionResult.Success(requestRef.id)
+            }
+        } catch (_: TimeoutCancellationException) {
+            PairingActionResult.Error("Connection timed out while checking pairing code. Please try again.")
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Throwable) {
             PairingActionResult.Error(err.localizedMessage ?: "Pairing request failed.")
         }
     }
@@ -380,5 +416,10 @@ class FirebasePairingRepository(
                 }
             awaitClose { reg.remove() }
         }
+    }
+
+    private companion object {
+        const val PAIRING_WRITE_TIMEOUT_MS = 8_000L
+        const val PAIRING_REQUEST_TIMEOUT_MS = 12_000L
     }
 }

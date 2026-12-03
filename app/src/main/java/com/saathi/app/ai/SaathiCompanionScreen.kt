@@ -17,10 +17,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -53,6 +56,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -171,10 +176,10 @@ fun SaathiCompanionScreen(
         currentOnPttRelease()
     }
 
+    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
     Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .imePadding(),
+        modifier = modifier.fillMaxSize(),
         containerColor = CreamBackground,
         topBar = {
             Row(
@@ -222,13 +227,74 @@ fun SaathiCompanionScreen(
                     )
                 }
             }
+        },
+        bottomBar = {
+            Surface(color = CreamBackground) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = textDraft,
+                        onValueChange = { textDraft = it },
+                        placeholder = { Text(stringResource(R.string.companion_type_placeholder)) },
+                        maxLines = 3,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White,
+                            focusedBorderColor = DeepTeal,
+                            unfocusedBorderColor = BorderSoft,
+                            cursorColor = DeepTeal
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = {
+                                if (textDraft.isNotBlank()) {
+                                    onSendTextFallback(textDraft)
+                                    textDraft = ""
+                                }
+                            }
+                        ),
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 56.dp)
+                    )
+                    Surface(
+                        onClick = {
+                            if (textDraft.isNotBlank()) {
+                                onSendTextFallback(textDraft)
+                                textDraft = ""
+                            }
+                        },
+                        shape = CircleShape,
+                        color = DeepTeal,
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                contentDescription = stringResource(R.string.companion_send),
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
+            }
         }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -384,8 +450,6 @@ fun SaathiCompanionScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
             val targetScale = when {
                 state.isPushToTalkPressed -> 1.10f + (state.audioLevel.coerceIn(0f, 1f) * 0.14f)
                 state.phase == AssistantPhase.ASSISTANT_SPEAKING || state.phase == AssistantPhase.LISTENING ->
@@ -398,110 +462,116 @@ fun SaathiCompanionScreen(
                 label = "mic_pulse"
             )
 
-            Box(
-                modifier = Modifier
-                    .size(164.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(154.dp)
-                        .scale(animatedScale)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                state.isPushToTalkPressed -> SafeGreenBg
-                                state.phase == AssistantPhase.ERROR -> SoftCoralBg
-                                state.phase == AssistantPhase.ASSISTANT_SPEAKING -> SafeGreenBg
-                                else -> DeepTealContainer.copy(alpha = 0.7f)
-                            }
+            AnimatedVisibility(visible = !isImeVisible) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .size(164.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(154.dp)
+                                .scale(animatedScale)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        state.isPushToTalkPressed -> SafeGreenBg
+                                        state.phase == AssistantPhase.ERROR -> SoftCoralBg
+                                        state.phase == AssistantPhase.ASSISTANT_SPEAKING -> SafeGreenBg
+                                        else -> DeepTealContainer.copy(alpha = 0.7f)
+                                    }
+                                )
                         )
-                )
-                val micCircleColor = when {
-                    state.isPushToTalkPressed -> SafeGreenAccent
-                    state.phase == AssistantPhase.ERROR -> EmergencyRed
-                    state.isSessionActive && state.isMuted -> TextSecondary
-                    else -> DeepTeal
-                }
-                val micContent: @Composable () -> Unit = {
-                    Box(contentAlignment = Alignment.Center) {
-                        when {
-                            state.isPushToTalkPressed -> {
-                                Icon(
-                                    imageVector = Icons.Rounded.Mic,
-                                    contentDescription = statusHeadline,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(56.dp)
-                                )
-                            }
-                            state.phase == AssistantPhase.CONNECTING ||
-                                state.phase == AssistantPhase.RECONNECTING ||
-                                state.phase == AssistantPhase.PROCESSING ||
-                                state.phase == AssistantPhase.EXECUTING_TOOL -> {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 3.5.dp,
-                                    modifier = Modifier.size(44.dp)
-                                )
-                            }
-                            state.phase == AssistantPhase.ASSISTANT_SPEAKING -> {
-                                Icon(
-                                    imageVector = Icons.Rounded.GraphicEq,
-                                    contentDescription = statusHeadline,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(52.dp)
-                                )
-                            }
-                            else -> {
-                                Icon(
-                                    imageVector = if (state.isSessionActive && state.isMuted) {
-                                        Icons.Rounded.MicOff
-                                    } else {
-                                        Icons.Rounded.Mic
-                                    },
-                                    contentDescription = statusHeadline,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(52.dp)
-                                )
+                        val micCircleColor = when {
+                            state.isPushToTalkPressed -> SafeGreenAccent
+                            state.phase == AssistantPhase.ERROR -> EmergencyRed
+                            state.isSessionActive && state.isMuted -> TextSecondary
+                            else -> DeepTeal
+                        }
+                        val micContent: @Composable () -> Unit = {
+                            Box(contentAlignment = Alignment.Center) {
+                                when {
+                                    state.isPushToTalkPressed -> {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Mic,
+                                            contentDescription = statusHeadline,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(56.dp)
+                                        )
+                                    }
+                                    state.phase == AssistantPhase.CONNECTING ||
+                                        state.phase == AssistantPhase.RECONNECTING ||
+                                        state.phase == AssistantPhase.PROCESSING ||
+                                        state.phase == AssistantPhase.EXECUTING_TOOL -> {
+                                        CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 3.5.dp,
+                                            modifier = Modifier.size(44.dp)
+                                        )
+                                    }
+                                    state.phase == AssistantPhase.ASSISTANT_SPEAKING -> {
+                                        Icon(
+                                            imageVector = Icons.Rounded.GraphicEq,
+                                            contentDescription = statusHeadline,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(52.dp)
+                                        )
+                                    }
+                                    else -> {
+                                        Icon(
+                                            imageVector = if (state.isSessionActive && state.isMuted) {
+                                                Icons.Rounded.MicOff
+                                            } else {
+                                                Icons.Rounded.Mic
+                                            },
+                                            contentDescription = statusHeadline,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(52.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
+                        if (state.isPushToTalkMode) {
+                            Surface(
+                                modifier = Modifier
+                                    .size(122.dp)
+                                    .pushToTalkHoldGesture(
+                                        enabled = true,
+                                        onPress = pttDownHandler,
+                                        onRelease = pttUpHandler
+                                    ),
+                                shape = CircleShape,
+                                shadowElevation = 6.dp,
+                                color = micCircleColor,
+                                content = micContent
+                            )
+                        } else {
+                            Surface(
+                                onClick = handlePrimaryMicClick,
+                                modifier = Modifier.size(122.dp),
+                                shape = CircleShape,
+                                shadowElevation = 6.dp,
+                                color = micCircleColor,
+                                content = micContent
+                            )
+                        }
                     }
-                }
-                if (state.isPushToTalkMode) {
-                    Surface(
-                        modifier = Modifier
-                            .size(122.dp)
-                            .pushToTalkHoldGesture(
-                                enabled = true,
-                                onPress = pttDownHandler,
-                                onRelease = pttUpHandler
-                            ),
-                        shape = CircleShape,
-                        shadowElevation = 6.dp,
-                        color = micCircleColor,
-                        content = micContent
-                    )
-                } else {
-                    Surface(
-                        onClick = handlePrimaryMicClick,
-                        modifier = Modifier.size(122.dp),
-                        shape = CircleShape,
-                        shadowElevation = 6.dp,
-                        color = micCircleColor,
-                        content = micContent
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = statusHeadline,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = statusHeadline,
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            )
 
             if (state.liveUserTranscript.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -675,52 +745,6 @@ fun SaathiCompanionScreen(
                                 )
                             }
                         }
-                    }
-                }
-            }
-
-            // Optional Text Fallback Input (also works offline or when quota exhausted)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = textDraft,
-                    onValueChange = { textDraft = it },
-                    placeholder = { Text(stringResource(R.string.companion_type_placeholder)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = {
-                            if (textDraft.isNotBlank()) {
-                                onSendTextFallback(textDraft)
-                                textDraft = ""
-                            }
-                        }
-                    ),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                Surface(
-                    onClick = {
-                        if (textDraft.isNotBlank()) {
-                            onSendTextFallback(textDraft)
-                            textDraft = ""
-                        }
-                    },
-                    shape = CircleShape,
-                    color = DeepTeal,
-                    modifier = Modifier.size(52.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Send,
-                            contentDescription = stringResource(R.string.companion_send),
-                            tint = Color.White
-                        )
                     }
                 }
             }

@@ -311,6 +311,8 @@ object CompanionIntelligenceEngine {
             snapshot.meditationSessions > 0 ||
             snapshot.medicationsTaken > 0 ||
             snapshot.medicationsSkipped > 0 ||
+            medsScheduled > 0 ||
+            pendingItems.isNotEmpty() ||
             snapshot.moodLabels.isNotEmpty() ||
             completedList.isNotEmpty() ||
             sharedMems.isNotEmpty()
@@ -360,6 +362,7 @@ object CompanionIntelligenceEngine {
 
         val recordedDays = windowSnapshots.count {
             it.checkedIn || it.waterGlasses > 0 || it.medicationsTaken > 0 ||
+                it.medicationsSkipped > 0 || it.medicationsScheduled > 0 ||
                 it.breathingSessions > 0 || it.meditationSessions > 0 || it.moodLabels.isNotEmpty()
         }
 
