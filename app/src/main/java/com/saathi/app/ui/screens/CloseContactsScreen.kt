@@ -647,7 +647,7 @@ private fun AddOrEditCloseContactSheet(
                 nameError = null
             },
             label = { Text(stringResource(R.string.contacts_full_name)) },
-            placeholder = { Text("Aarav Sharma") },
+            placeholder = { Text("Family member's name") },
             leadingIcon = {
                 Icon(Icons.Rounded.Person, contentDescription = null, tint = DeepTeal)
             },

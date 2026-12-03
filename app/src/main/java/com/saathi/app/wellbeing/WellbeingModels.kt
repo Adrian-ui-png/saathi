@@ -192,7 +192,7 @@ data class WellbeingActivityEntry(
 
 @Immutable
 data class WellbeingState(
-    val medications: List<MedicationScheduleItem> = defaultSampleMedications(),
+    val medications: List<MedicationScheduleItem> = emptyList(),
     val reminders: List<SaathiReminder> = emptyList(),
     val moodHistory: List<WellbeingMoodEntry> = emptyList(),
     val sleepHistory: List<WellbeingSleepEntry> = emptyList(),
@@ -202,33 +202,9 @@ data class WellbeingState(
     val waterGoalGlasses: Int = 8,
     val exerciseDateIso: String? = null,
     val breathingMinutesToday: Int = 0,
+    val breathingSessionsToday: Int = 0,
     val meditationMinutesToday: Int = 0,
+    val meditationSessionsToday: Int = 0,
     val activeExercise: WellbeingExerciseType? = null,
     val activeExerciseTargetMinutes: Int = 5
-) {
-    companion object {
-        fun defaultSampleMedications(): List<MedicationScheduleItem> = listOf(
-            MedicationScheduleItem(
-                id = "med-morning-bp",
-                name = "Morning Blood Pressure Tablet",
-                dosage = "1 tablet",
-                timeSlotLabel = "8:00 AM",
-                instructions = "After breakfast"
-            ),
-            MedicationScheduleItem(
-                id = "med-vitamin-d",
-                name = "Vitamin D3",
-                dosage = "1 capsule",
-                timeSlotLabel = "1:00 PM",
-                instructions = "After lunch"
-            ),
-            MedicationScheduleItem(
-                id = "med-night-sugar",
-                name = "Evening Wellness Tablet",
-                dosage = "1 tablet",
-                timeSlotLabel = "8:30 PM",
-                instructions = "After dinner"
-            )
-        )
-    }
-}
+)

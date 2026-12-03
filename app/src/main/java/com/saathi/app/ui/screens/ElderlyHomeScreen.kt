@@ -184,6 +184,10 @@ fun ElderlyHomeScreen(
     onGeneratePairingCode: () -> Unit = {},
     onRespondToPairingRequest: (String, Boolean) -> Unit = { _, _ -> },
     onRevokeFamilyMember: (String) -> Unit = {},
+    onSaveCompanionMemory: (com.saathi.app.intelligence.MemoryCategory, String, String) -> Unit = { _, _, _ -> },
+    onUpdateCompanionMemory: (String, String, Boolean?) -> Unit = { _, _, _ -> },
+    onDeleteCompanionMemory: (String) -> Unit = {},
+    onUpdatePrivacySettings: (com.saathi.app.intelligence.PrivacySharingSettings) -> Unit = {},
     onSwitchRole: () -> Unit,
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier
@@ -409,6 +413,10 @@ fun ElderlyHomeScreen(
                         onGeneratePairingCode = onGeneratePairingCode,
                         onRespondToPairingRequest = onRespondToPairingRequest,
                         onRevokeFamilyMember = onRevokeFamilyMember,
+                        onSaveCompanionMemory = onSaveCompanionMemory,
+                        onUpdateCompanionMemory = onUpdateCompanionMemory,
+                        onDeleteCompanionMemory = onDeleteCompanionMemory,
+                        onUpdatePrivacySettings = onUpdatePrivacySettings,
                         onSwitchRole = onSwitchRole
                     )
                 }
@@ -1366,6 +1374,10 @@ private fun SeniorSettingsTabContent(
     onRespondToPairingRequest: (String, Boolean) -> Unit,
     onRevokeFamilyMember: (String) -> Unit,
     onOpenInterestsPreferences: () -> Unit,
+    onSaveCompanionMemory: (com.saathi.app.intelligence.MemoryCategory, String, String) -> Unit,
+    onUpdateCompanionMemory: (String, String, Boolean?) -> Unit,
+    onDeleteCompanionMemory: (String) -> Unit,
+    onUpdatePrivacySettings: (com.saathi.app.intelligence.PrivacySharingSettings) -> Unit,
     onSwitchRole: () -> Unit
 ) {
     val cfg = state.remoteConfig
@@ -1896,6 +1908,14 @@ private fun SeniorSettingsTabContent(
                 }
             }
         }
+
+        SeniorMemoryAndPrivacySection(
+            state = state,
+            onSaveMemory = onSaveCompanionMemory,
+            onUpdateMemory = onUpdateCompanionMemory,
+            onDeleteMemory = onDeleteCompanionMemory,
+            onUpdatePrivacySettings = onUpdatePrivacySettings
+        )
 
         SaathiSurfaceCard(
             onClick = onSwitchRole,

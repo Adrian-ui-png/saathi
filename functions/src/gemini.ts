@@ -234,6 +234,40 @@ const SAATHI_FUNCTION_DECLARATIONS: FunctionDeclarationSchema[] = [
     },
   },
   {
+    name: "saveCompanionMemory",
+    description: "Save a meaningful fact about Grandpa across conversations (personal preferences, daily routine, important conversations, wellbeing patterns).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        category: {type: "STRING", description: "PERSONAL_PREFERENCES, DAILY_ROUTINE, IMPORTANT_CONVERSATIONS, or WELLBEING_PATTERNS."},
+        topicKey: {type: "STRING", description: "Short stable topic key."},
+        fact: {type: "STRING", description: "Concise meaningful fact."},
+        isConfirmed: {type: "BOOLEAN", description: "true if explicitly shared/confirmed."},
+        isEmotional: {type: "BOOLEAN", description: "true if emotional insight."},
+      },
+      required: ["category", "fact"],
+    },
+  },
+  {
+    name: "recallCompanionMemories",
+    description: "Retrieve relevant persistent memories saved about Grandpa.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        query: {type: "STRING", description: "Topic or keyword to search memories for."},
+        category: {type: "STRING", description: "Optional category filter."},
+      },
+    },
+  },
+  {
+    name: "getRoutineInsights",
+    description: "Read Grandpa's learned multi-day routine patterns and highlights.",
+    parameters: {
+      type: "OBJECT",
+      properties: {},
+    },
+  },
+  {
     name: "get_family_contacts",
     description: "List the elderly user's permitted Close Contacts.",
     parameters: {

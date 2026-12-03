@@ -87,10 +87,10 @@ class DataStoreSaathiPreferences(
             }
 
             RemoteElderlyConfig(
-                elderlyId = prefs[Keys.ELDERLY_ID] ?: "default-appa-profile",
-                elderlyName = prefs[Keys.ELDERLY_NAME] ?: "Ramesh Sharma",
+                elderlyId = prefs[Keys.ELDERLY_ID] ?: "",
+                elderlyName = prefs[Keys.ELDERLY_NAME] ?: "",
                 honorificName = prefs[Keys.HONORIFIC_NAME] ?: "Appa",
-                pairingCode = prefs[Keys.PAIRING_CODE] ?: "SAATHI-7429",
+                pairingCode = prefs[Keys.PAIRING_CODE] ?: "",
                 preferredLanguage = AppLanguage.fromCode(prefs[Keys.PREFERRED_LANGUAGE]),
                 textSize = ElderlyTextSize.fromString(prefs[Keys.TEXT_SIZE]),
                 simplifiedMode = prefs[Keys.SIMPLIFIED_MODE] ?: false,

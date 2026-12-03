@@ -238,7 +238,11 @@ fun SaathiNavGraph(
                         },
                         onOpenCloseContacts = { navController.navigate(SaathiRoutes.CLOSE_CONTACTS) },
                         onOpenMyApps = { navController.navigate(SaathiRoutes.MY_APPS) },
-                        onOpenDigitalGuard = { navController.navigate(SaathiRoutes.DIGITAL_GUARD) },
+                        onOpenDigitalGuard = {
+                            if (!LauncherHelper.launchExternalDigitalGuardApp(context)) {
+                                navController.navigate(SaathiRoutes.DIGITAL_GUARD)
+                            }
+                        },
                         onOpenCompanion = { navController.navigate(SaathiRoutes.COMPANION) },
                         onOpenWellbeing = { navController.navigate(SaathiRoutes.WELLBEING) },
                         onOpenInterestsPreferences = {
@@ -300,6 +304,12 @@ fun SaathiNavGraph(
                         onGeneratePairingCode = saathiViewModel::generateNewPairingCode,
                         onRespondToPairingRequest = saathiViewModel::respondToPairingRequest,
                         onRevokeFamilyMember = saathiViewModel::revokeLinkedFamilyMember,
+                        onSaveCompanionMemory = { cat, topic, fact ->
+                            saathiViewModel.saveCompanionMemory(category = cat, topicKey = topic, fact = fact)
+                        },
+                        onUpdateCompanionMemory = saathiViewModel::updateCompanionMemory,
+                        onDeleteCompanionMemory = saathiViewModel::deleteCompanionMemory,
+                        onUpdatePrivacySettings = saathiViewModel::updatePrivacySharingSettings,
                         onSwitchRole = {
                             LauncherHelper.saveRole(context, null)
                             saathiViewModel.signOutSession()
@@ -395,6 +405,8 @@ fun SaathiNavGraph(
                                 onSuccess = onSuccess
                             )
                         },
+                        onMarkNotificationRead = saathiViewModel::markFamilyNotificationRead,
+                        onUpdateNotificationPrefs = saathiViewModel::updateFamilyNotificationPrefs,
                         onSwitchRole = {
                             LauncherHelper.saveRole(context, null)
                             saathiViewModel.signOutSession()

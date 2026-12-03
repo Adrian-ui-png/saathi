@@ -1,6 +1,8 @@
 package com.saathi.app.ai
 
 import com.saathi.app.data.models.BackendUserRole
+import com.saathi.app.intelligence.CompanionIntelligenceEngine
+import com.saathi.app.intelligence.MemoryCategory
 import com.saathi.app.model.AppLanguage
 import com.saathi.app.model.CloseContact
 import com.saathi.app.state.SaathiUiState
@@ -108,11 +110,20 @@ class AssistantToolHandler(
         val summary = tool { _ -> handleGetWellbeingSummary() }
         val dailySpark = tool { params -> handleGetDailySparkMission(params) }
         val savePreference = tool { params -> handleSaveElderlyPreference(params) }
+        val saveMemory = tool { params -> handleSaveCompanionMemory(params) }
+        val recallMemories = tool { params -> handleRecallCompanionMemories(params) }
+        val routineInsights = tool { _ -> handleGetRoutineInsights() }
 
         return mapOf(
-            // Exact Section 4 required tool names + Daily Sparks personalisation tools
+            // Exact Section 4 required tool names + Daily Sparks + Persistent Memory & Routine tools
             "getDailySparkMission" to dailySpark,
             "saveElderlyPreference" to savePreference,
+            "saveCompanionMemory" to saveMemory,
+            "save_companion_memory" to saveMemory,
+            "recallCompanionMemories" to recallMemories,
+            "recall_companion_memories" to recallMemories,
+            "getRoutineInsights" to routineInsights,
+            "get_routine_insights" to routineInsights,
             "createMedicationReminder" to createMedRem,
             "getMedicationSchedule" to getMedSchedule,
             "getTodaysMedicationStatus" to getTodaysStatus,
@@ -331,6 +342,30 @@ class AssistantToolHandler(
                 "confirmed" to boolProp("Must be true only after the user explicitly agreed to save it.")
             ),
             required = listOf("preference", "confirmed")
+        ),
+        fnDecl(
+            name = "saveCompanionMemory",
+            description = "Save or update a meaningful fact across conversations (personal preference, daily habit/routine, important life event, or wellbeing pattern). Skip trivial chatter.",
+            props = mapOf(
+                "category" to strProp("One of: PERSONAL_PREFERENCES, DAILY_ROUTINE, IMPORTANT_CONVERSATIONS, WELLBEING_PATTERNS."),
+                "topicKey" to strProp("Short topic identifier for updating existing facts (e.g. favorite_music, morning_walk, family_visit)."),
+                "fact" to strProp("Meaningful concise fact in plain language."),
+                "isConfirmed" to boolProp("true if explicitly stated or confirmed; false if gently inferred."),
+                "isEmotional" to boolProp("true if emotional insight (private by default unless Grandpa shares it).")
+            ),
+            required = listOf("category", "fact")
+        ),
+        fnDecl(
+            name = "recallCompanionMemories",
+            description = "Retrieve relevant persistent memories saved about Grandpa's preferences, daily routine, important past conversations, or wellbeing patterns.",
+            props = mapOf(
+                "query" to strProp("Topic or keyword to search memories for (leave blank for top recent relevant memories)."),
+                "category" to strProp("Optional category filter.")
+            )
+        ),
+        fnDecl(
+            name = "getRoutineInsights",
+            description = "Read Grandpa's learned multi-day daily routine insights (typical wake-up time, medication timings, hydration average, exercise sessions, mood trend)."
         )
     )
 
@@ -383,7 +418,7 @@ class AssistantToolHandler(
         if (user != null && user.role == BackendUserRole.FAMILY) {
             val linked = state.linkedElderlyProfiles.any { it.elderlyId == state.remoteConfig.elderlyId } ||
                 state.remoteConfig.linkedFamilyMembers.contains(user.uid)
-            if (!linked && state.remoteConfig.elderlyId == "default-appa-profile") {
+            if (!linked && (state.remoteConfig.elderlyId.isBlank() || state.remoteConfig.elderlyId == "default-appa-profile")) {
                 return false to "No linked senior profile authorized for this family account."
             }
         }
@@ -879,13 +914,13 @@ class AssistantToolHandler(
         if (moodRaw.isBlank() || moodRaw.length > 40) {
             return SaathiToolResult.failure(errorJson("Provide how you're feeling (e.g., Happy, Calm, Tired, Sad/Lonely, Worried)."))
         }
-        val confirmed = params.booleanArg("confirmed", defaultIfMissing = true)
+        val confirmed = params.booleanArg("confirmed", defaultIfMissing = false)
         if (!confirmed) {
             return SaathiToolResult.success(
                 jsonObject(
                     "success" to false,
                     "requiresConfirmation" to true,
-                    "message" to "Should I save this mood check-in ($moodRaw)?"
+                    "message" to "Before saving a formal mood check-in ($moodRaw), gently ask if Grandpa would like you to record it."
                 )
             )
         }
@@ -1041,10 +1076,23 @@ class AssistantToolHandler(
         val skippedCount = wb.medications.count { it.isSkippedOn(today) }
         val water = if (wb.waterDateIso == today) wb.waterGlassesToday else 0
         val breathing = if (wb.exerciseDateIso == today) wb.breathingMinutesToday else 0
+        val breathingSessions = if (wb.exerciseDateIso == today) wb.breathingSessionsToday else 0
         val meditation = if (wb.exerciseDateIso == today) wb.meditationMinutesToday else 0
+        val meditationSessions = if (wb.exerciseDateIso == today) wb.meditationSessionsToday else 0
         val latestMood = wb.moodHistory.firstOrNull()
         val latestSleep = wb.sleepHistory.firstOrNull()
         val latestNote = wb.activityLogs.firstOrNull()
+        val routine = saathiViewModel.uiState.value.routineInsightSummary
+        val medDetails = wb.medications.map { med ->
+            jsonObject(
+                "name" to med.name,
+                "dosage" to med.dosage,
+                "time" to med.timeSlotLabel,
+                "instructions" to med.instructions,
+                "statusToday" to med.statusOn(today).displayLabel,
+                "takenAtLabel" to (med.takenAtLabel ?: "")
+            )
+        }
 
         return SaathiToolResult.success(
             jsonObject(
@@ -1055,15 +1103,101 @@ class AssistantToolHandler(
                     add("medicationsTaken" to takenCount)
                     add("medicationsSkipped" to skippedCount)
                     add("medicationsTotal" to wb.medications.size)
+                    add("medicationsList" to "[${medDetails.joinToString(",")}]")
                     add("upcomingRemindersCount" to wb.reminders.count { it.isActive })
                     add("waterGlassesToday" to water)
                     add("waterGoal" to wb.waterGoalGlasses)
+                    add("breathingSessionsToday" to breathingSessions)
                     add("breathingMinutesToday" to breathing)
+                    add("meditationSessionsToday" to meditationSessions)
                     add("meditationMinutesToday" to meditation)
+                    add("routineObservedDays" to routine.observedDaysCount)
                     if (latestMood != null) add("latestMood" to "${latestMood.mood} at ${latestMood.timeLabel}")
                     if (latestSleep != null) add("latestSleep" to "${latestSleep.quality} (${latestSleep.hoursSlept} hrs)")
                     if (latestNote != null) add("latestActivityNote" to latestNote.title)
                 }.toTypedArray()
+            )
+        )
+    }
+
+    private fun handleSaveCompanionMemory(params: Map<String, Any>): SaathiToolResult {
+        val (ok, err) = authorizeAccess()
+        if (!ok) return SaathiToolResult.failure(errorJson(err!!))
+
+        val fact = params.stringArg("fact", "memory", "value")
+        if (fact.isBlank()) {
+            return SaathiToolResult.failure(errorJson("Provide a concise meaningful fact to remember."))
+        }
+        val category = MemoryCategory.fromRaw(params.stringArg("category"))
+        val topicKey = params.stringArg("topicKey", "topic_key", "topic")
+        val isConfirmed = params.booleanArg("isConfirmed", defaultIfMissing = true)
+        val isEmotional = params.booleanArg("isEmotional", defaultIfMissing = false)
+        val saved = saathiViewModel.saveCompanionMemory(
+            category = category,
+            topicKey = topicKey,
+            fact = fact,
+            isConfirmed = isConfirmed,
+            isEmotional = isEmotional,
+            source = RecordSource.AI_COMPANION
+        ) ?: return SaathiToolResult.failure(errorJson("Could not save empty memory."))
+
+        return SaathiToolResult.success(
+            jsonObject(
+                "success" to true,
+                "memoryId" to saved.id,
+                "category" to saved.category.displayLabel,
+                "topicKey" to saved.topicKey,
+                "fact" to saved.fact,
+                "sharedWithFamily" to saved.shareWithFamily
+            )
+        )
+    }
+
+    private fun handleRecallCompanionMemories(params: Map<String, Any>): SaathiToolResult {
+        val (ok, err) = authorizeAccess()
+        if (!ok) return SaathiToolResult.failure(errorJson(err!!))
+
+        val query = params.stringArg("query", "topic")
+        val categoryRaw = params.stringArg("category")
+        val categoryFilter = if (categoryRaw.isNotBlank()) MemoryCategory.fromRaw(categoryRaw) else null
+        val memories = CompanionIntelligenceEngine.retrieveRelevantMemories(
+            query = query,
+            memories = saathiViewModel.uiState.value.companionMemories,
+            categoryFilter = categoryFilter,
+            maxItems = 8
+        )
+        val summary = if (memories.isEmpty()) {
+            "No matching personal memories saved yet."
+        } else {
+            memories.joinToString(" | ") { "[${it.category.displayLabel}] ${it.fact}" }
+        }
+        return SaathiToolResult.success(
+            jsonObject(
+                "success" to true,
+                "count" to memories.size,
+                "memoriesSummary" to summary
+            )
+        )
+    }
+
+    private fun handleGetRoutineInsights(): SaathiToolResult {
+        val (ok, err) = authorizeAccess()
+        if (!ok) return SaathiToolResult.failure(errorJson(err!!))
+
+        val routine = saathiViewModel.uiState.value.routineInsightSummary
+        return SaathiToolResult.success(
+            jsonObject(
+                "success" to true,
+                "observedDays" to routine.observedDaysCount,
+                "typicalWakeTime" to (routine.typicalWakeTime ?: "Not enough multi-day data yet"),
+                "usualMedicationTimings" to routine.usualMedicationTimings.joinToString("; "),
+                "averageWaterGlasses" to (routine.averageWaterGlasses?.let { "%.1f".format(it) } ?: "Not recorded"),
+                "daysMeetingWaterGoal" to routine.daysMeetingWaterGoal,
+                "meditationSessionsLast7Days" to routine.meditationSessionsLast7Days,
+                "breathingSessionsLast7Days" to routine.breathingSessionsLast7Days,
+                "moodPatternNote" to (routine.moodPatternNote ?: "No mood pattern observed yet"),
+                "positiveHighlights" to routine.positiveHighlights.joinToString("; "),
+                "gentleSuggestions" to routine.gentleSuggestions.joinToString("; ")
             )
         )
     }
@@ -1291,6 +1425,13 @@ class AssistantToolHandler(
         // Medication lookup
         if (containsAny(lower, "tablet", "medicine", "medication", "pill", "മരുന്ന്", "ടാബ്‌ലെറ്റ്", "दवा", "गोली")) {
             val meds = state.wellbeing.medications
+            if (meds.isEmpty()) {
+                return when (language) {
+                    AppLanguage.MALAYALAM -> "ഇതുവരെ മരുന്നുകളൊന്നും ചേർത്തിട്ടില്ല. വെൽബീയിംഗ് സ്ക്രീനിൽ '+' അമർത്തി ചേർക്കാം."
+                    AppLanguage.HINDI -> "अभी तक कोई दवाई दर्ज नहीं की गई है। वेलबीइंग स्क्रीन पर '+' दबाकर जोड़ सकते हैं।"
+                    AppLanguage.ENGLISH -> "You don't have any medications registered yet. Tap '+' in Digital Wellbeing anytime to add your schedule."
+                }
+            }
             val summary = meds.joinToString("\n") { med ->
                 val st = med.statusOn(today)
                 val statusLabel = if (st.name == "TAKEN" && !med.takenAtLabel.isNullOrBlank()) {
@@ -1323,19 +1464,49 @@ class AssistantToolHandler(
             }
         }
 
-        // Water intake
+        // Water intake (distinguish checking vs recording)
         if (containsAny(lower, "water", "drink", "വെള്ളം", "पानी")) {
+            val goal = state.wellbeing.waterGoalGlasses
+            val isQuery = containsAny(lower, "how much", "how many", "check", "status", "have i", "did i", "എത്ര", "कितना", "कितने") &&
+                !containsAny(lower, "add", "log", "just drank", "drank ", "പिया", "कुടിച്ചു", "ചേർക്കുക")
             val explicitCount = Regex("\\b([1-9]|1[0-9]|20)\\b").find(lower)?.groupValues?.get(1)?.toIntOrNull()
+            if (isQuery && explicitCount == null) {
+                val current = if (state.wellbeing.waterDateIso == today) state.wellbeing.waterGlassesToday else 0
+                return when (language) {
+                    AppLanguage.MALAYALAM -> "ഇന്ന് ഇതുവരെ $current/$goal ഗ്ലാസ് വെള്ളമാണ് നിങ്ങൾ കുടിച്ചത്."
+                    AppLanguage.HINDI -> "आज अब तक आपने $current/$goal गिलास पानी पिया है।"
+                    AppLanguage.ENGLISH -> "So far today, you have had $current out of $goal glasses of water."
+                }
+            }
             val next = if (explicitCount != null && containsAny(lower, "had", "drank", "today", "കുടിച്ചു", "पिया", "पी")) {
                 saathiViewModel.setOrIncrementWaterIntake(totalGlasses = explicitCount)
             } else {
                 saathiViewModel.incrementWaterIntake(1)
             }
-            val goal = state.wellbeing.waterGoalGlasses
             return when (language) {
                 AppLanguage.MALAYALAM -> "വെള്ളം കുടിച്ച കണക്ക് രേഖപ്പെടുത്തി. ഇന്ന് ഇതുവരെ $next/$goal ഗ്ലാസ്."
                 AppLanguage.HINDI -> "पानी की मात्रा दर्ज की गई। आज अब तक $next/$goal गिलास।"
                 AppLanguage.ENGLISH -> "Updated water intake. Today's total is $next/$goal glasses."
+            }
+        }
+
+        // Memory / routine recall in fallback mode
+        if (containsAny(lower, "remember", "memory", "routine", "habit", "ഓർമ്മ", "ദിനചര്യ", "याद", "दिनचर्या")) {
+            val memCtx = saathiViewModel.buildPromptMemoryContext(text)
+            val routineCtx = saathiViewModel.buildPromptRoutineContext()
+            val combined = listOf(memCtx, routineCtx).filter { it.isNotBlank() }.joinToString("\n")
+            return if (combined.isNotBlank()) {
+                when (language) {
+                    AppLanguage.MALAYALAM -> "നിങ്ങളെക്കുറിച്ച് ഞാൻ ഓർക്കുന്നത്:\n$combined"
+                    AppLanguage.HINDI -> "आपके बारे में जो मुझे याद है:\n$combined"
+                    AppLanguage.ENGLISH -> "Here is what I remember from your routine and notes:\n$combined"
+                }
+            } else {
+                when (language) {
+                    AppLanguage.MALAYALAM -> "ഇതുവരെ പ്രത്യേക ഓർമ്മകളൊന്നും രേഖപ്പെടുത്തിയിട്ടില്ല. സംസാരിക്കുമ്പോൾ നിങ്ങൾ പങ്കിടുന്ന കാര്യങ്ങൾ ഞാൻ ഓർത്തുവെക്കാം."
+                    AppLanguage.HINDI -> "अभी तक कोई विशेष याद सहेजी नहीं गई है। बातचीत में आप जो साझा करेंगे, मैं उसे ध्यान रखूँगा।"
+                    AppLanguage.ENGLISH -> "I haven't saved any personal memories or multi-day routine notes yet, and I will learn them as we chat and track your day."
+                }
             }
         }
 

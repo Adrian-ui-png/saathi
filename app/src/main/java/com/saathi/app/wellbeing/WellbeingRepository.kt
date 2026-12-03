@@ -40,7 +40,9 @@ interface WellbeingGateway {
         dateIso: String,
         waterGlassesToday: Int,
         breathingMinutesToday: Int,
-        meditationMinutesToday: Int
+        meditationMinutesToday: Int,
+        breathingSessionsToday: Int = 0,
+        meditationSessionsToday: Int = 0
     ): Boolean
 }
 
@@ -370,7 +372,9 @@ class FirebaseWellbeingRepository(
         dateIso: String,
         waterGlassesToday: Int,
         breathingMinutesToday: Int,
-        meditationMinutesToday: Int
+        meditationMinutesToday: Int,
+        breathingSessionsToday: Int,
+        meditationSessionsToday: Int
     ): Boolean {
         val db = backend.firestore ?: return false
         if (!isCloudUid(elderlyUid)) return false
@@ -385,7 +389,9 @@ class FirebaseWellbeingRepository(
                         "dateIso" to dateIso,
                         "waterGlassesToday" to waterGlassesToday,
                         "breathingMinutesToday" to breathingMinutesToday,
+                        "breathingSessionsToday" to breathingSessionsToday,
                         "meditationMinutesToday" to meditationMinutesToday,
+                        "meditationSessionsToday" to meditationSessionsToday,
                         "updatedAt" to FieldValue.serverTimestamp()
                     ),
                     SetOptions.merge()

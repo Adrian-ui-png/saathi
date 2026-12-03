@@ -151,8 +151,14 @@ fun ManageFatherScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
+                        val displayName = config.elderlyName.ifBlank { config.honorificName }
+                        val initials = displayName.split(Regex("\\s+"))
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .joinToString("") { it.take(1).uppercase() }
+                            .ifBlank { "S" }
                         ContactAvatarCircle(
-                            initials = "RS",
+                            initials = initials,
                             backgroundColor = DeepTealContainer,
                             contentColor = DeepTeal,
                             size = 64.dp
@@ -160,7 +166,11 @@ fun ManageFatherScreen(
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
                             Text(
-                                text = "${config.honorificName} (${config.elderlyName})",
+                                text = if (config.elderlyName.isNotBlank() && !config.elderlyName.equals(config.honorificName, ignoreCase = true)) {
+                                    "${config.honorificName} (${config.elderlyName})"
+                                } else {
+                                    displayName.ifBlank { "Grandpa Profile" }
+                                },
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Bold

@@ -38,6 +38,20 @@ import com.saathi.app.family.FirebaseFamilyManagementRepository
 import com.saathi.app.family.FirebaseFamilyMissionsRepository
 import com.saathi.app.firebase.FirebaseRemoteSyncRepository
 import com.saathi.app.firebase.RemoteSyncGateway
+import com.saathi.app.intelligence.CompanionIntelligenceEngine
+import com.saathi.app.intelligence.CompanionIntelligenceGateway
+import com.saathi.app.intelligence.CompanionIntelligenceLocalGateway
+import com.saathi.app.intelligence.DailyWellbeingSnapshot
+import com.saathi.app.intelligence.DataStoreCompanionIntelligenceStore
+import com.saathi.app.intelligence.FamilyDailyReport
+import com.saathi.app.intelligence.FamilyNotificationPreferences
+import com.saathi.app.intelligence.FamilyWeeklyReport
+import com.saathi.app.intelligence.FirebaseCompanionIntelligenceRepository
+import com.saathi.app.intelligence.MemoryCategory
+import com.saathi.app.intelligence.PrivacySharingSettings
+import com.saathi.app.intelligence.RoutineInsightSummary
+import com.saathi.app.intelligence.SaathiFamilyNotification
+import com.saathi.app.intelligence.SaathiMemoryItem
 import com.saathi.app.launcher.InstalledAppInfo
 import com.saathi.app.launcher.LauncherHelper
 import com.saathi.app.notifications.SaathiNotificationChannels
@@ -139,12 +153,12 @@ data class ReminderOperationResult(
 data class SaathiUiState(
     val selectedRole: UserRole? = null,
     val currentUser: UserAccount? = null,
-    val seniorName: String = SaathiSampleData.elderlyProfile.fullName,
-    val seniorPhoneInput: String = "+91 98450 99012",
+    val seniorName: String = "",
+    val seniorPhoneInput: String = "",
     val seniorEmailInput: String = "",
     val seniorPasswordInput: String = "",
-    val familyNameInput: String = "Aarav",
-    val familyEmailInput: String = "aarav.sharma@familymail.in",
+    val familyNameInput: String = "",
+    val familyEmailInput: String = "",
     val familyPasswordInput: String = "",
     val familyPairingCode: String = "",
     val isAuthenticating: Boolean = false,
@@ -163,7 +177,7 @@ data class SaathiUiState(
     val remoteConfig: RemoteElderlyConfig = RemoteElderlyConfig(),
     val showFamilyUpdatedBanner: Boolean = false,
     val currentSeniorTab: SeniorTab = SeniorTab.HOME,
-    val elderlyProfile: ElderlyProfile = SaathiSampleData.elderlyProfile,
+    val elderlyProfile: ElderlyProfile = SaathiSampleData.emptyElderlyProfile,
     val closeContacts: List<CloseContact> = emptyList(),
     val contactsLoaded: Boolean = false,
     val hasCheckedInToday: Boolean = false,
@@ -184,14 +198,14 @@ data class SaathiUiState(
     val lastSosMessage: String = "",
     val navigateToSosStatusTick: Int = 0,
     // Family & Launcher state
-    val emergencyAlerts: List<EmergencyAlert> = SaathiSampleData.initialAlerts,
-    val dailyPulseHistory: List<DailyPulseEntry> = SaathiSampleData.dailyPulseHistory,
+    val emergencyAlerts: List<EmergencyAlert> = emptyList(),
+    val dailyPulseHistory: List<DailyPulseEntry> = emptyList(),
     val remoteSettings: RemoteSetupSettings = RemoteSetupSettings(),
     val statusBannerMessage: String? = null,
     val installedApps: List<InstalledAppInfo> = emptyList(),
     val pinnedPackageNames: Set<String> = emptySet(),
     val isDefaultLauncher: Boolean = false,
-    val deviceBatteryPercent: Int = 84,
+    val deviceBatteryPercent: Int = 0,
     val hasSmsPermission: Boolean = false,
     val hasPhoneStatePermission: Boolean = false,
     val hasLocationPermission: Boolean = false,
@@ -208,7 +222,16 @@ data class SaathiUiState(
     val missionActionError: String? = null,
     val missionConfirmationMessage: String? = null,
     // Elderly Home Screen Custom Wallpaper (local-only, persisted in DataStore)
-    val homeWallpaperUri: String? = null
+    val homeWallpaperUri: String? = null,
+    // Companion Persistent Memory, Routine Intelligence, Privacy & Family Reports
+    val companionMemories: List<SaathiMemoryItem> = emptyList(),
+    val privacySharingSettings: PrivacySharingSettings = PrivacySharingSettings(),
+    val dailySnapshots: List<DailyWellbeingSnapshot> = emptyList(),
+    val routineInsightSummary: RoutineInsightSummary = RoutineInsightSummary(),
+    val familyDailyReports: List<FamilyDailyReport> = emptyList(),
+    val familyWeeklyReports: List<FamilyWeeklyReport> = emptyList(),
+    val familyNotifications: List<SaathiFamilyNotification> = emptyList(),
+    val familyNotificationPrefs: FamilyNotificationPreferences = FamilyNotificationPreferences()
 )
 
 class SaathiViewModel(
@@ -231,7 +254,9 @@ class SaathiViewModel(
     private val wallpaperCopier: ((String) -> String?)? = null,
     private val wallpaperDeleter: ((String?) -> Unit)? = null,
     customScope: CoroutineScope? = null,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val intelligenceGateway: CompanionIntelligenceGateway? = null,
+    private val intelligenceLocalStore: CompanionIntelligenceLocalGateway? = null
 ) : ViewModel(), SmsStatusListener {
 
     private val scope: CoroutineScope = customScope ?: viewModelScope
@@ -259,6 +284,13 @@ class SaathiViewModel(
     private var wellbeingLogsJob: Job? = null
     private var wellbeingSummaryJob: Job? = null
     private var familyMissionsJob: Job? = null
+    private var memoriesJob: Job? = null
+    private var privacyJob: Job? = null
+    private var dailySnapshotsJob: Job? = null
+    private var dailyReportsJob: Job? = null
+    private var weeklyReportsJob: Job? = null
+    private var familyNotificationsJob: Job? = null
+    private var notificationPrefsJob: Job? = null
     private var listeningElderlyId: String? = null
     private var activeEmergencyAlertId: String? = null
     private var lastAppliedRemoteUpdateMillis: Long = 0L
@@ -306,6 +338,29 @@ class SaathiViewModel(
                 }
             }
         }
+        intelligenceLocalStore?.let { localIntel ->
+            scope.launch {
+                val savedIntel = localIntel.readSnapshot()
+                val today = todayIsoDate()
+                _uiState.update { state ->
+                    val routine = CompanionIntelligenceEngine.analyzeRoutine(
+                        snapshots = savedIntel.dailySnapshots,
+                        wellbeing = state.wellbeing,
+                        todayIso = today
+                    )
+                    state.copy(
+                        companionMemories = savedIntel.memories,
+                        privacySharingSettings = savedIntel.privacySettings,
+                        dailySnapshots = savedIntel.dailySnapshots,
+                        routineInsightSummary = routine,
+                        familyDailyReports = savedIntel.dailyReports,
+                        familyWeeklyReports = savedIntel.weeklyReports,
+                        familyNotifications = savedIntel.familyNotifications,
+                        familyNotificationPrefs = savedIntel.notificationPrefs
+                    )
+                }
+            }
+        }
         scope.launch {
             contactsStore.closeContacts.collect { savedContacts ->
                 _uiState.update { state ->
@@ -341,7 +396,7 @@ class SaathiViewModel(
                             )
                         )
                     }
-                    if (isCloudAvailable() && savedConfig.elderlyId != "default-appa-profile") {
+                    if (isCloudAvailable() && savedConfig.elderlyId.isNotBlank() && savedConfig.elderlyId != "default-appa-profile") {
                         startRealtimeListeners(savedConfig.elderlyId)
                     }
                 }
@@ -393,6 +448,13 @@ class SaathiViewModel(
         wellbeingLogsJob?.cancel()
         wellbeingSummaryJob?.cancel()
         familyMissionsJob?.cancel()
+        memoriesJob?.cancel()
+        privacyJob?.cancel()
+        dailySnapshotsJob?.cancel()
+        dailyReportsJob?.cancel()
+        weeklyReportsJob?.cancel()
+        familyNotificationsJob?.cancel()
+        notificationPrefsJob?.cancel()
         remoteSosAlertsList = emptyList()
         remoteProfileAlertsList = emptyList()
         listeningElderlyId = null
@@ -438,8 +500,7 @@ class SaathiViewModel(
             }
             .distinctBy { it.dayLabel }
 
-        val historyTail = if (pastFromCloud.isNotEmpty()) pastFromCloud else fallbackHistory.drop(1)
-        return listOf(todayEntry) + historyTail
+        return listOf(todayEntry) + pastFromCloud
     }
 
     private fun publishMergedEmergencyAlerts() {
@@ -450,11 +511,7 @@ class SaathiViewModel(
                     .thenByDescending { it.timestampMillis }
             )
         _uiState.update { state ->
-            if (merged.isNotEmpty()) {
-                state.copy(emergencyAlerts = merged)
-            } else {
-                state
-            }
+            state.copy(emergencyAlerts = merged)
         }
     }
 
@@ -998,7 +1055,15 @@ class SaathiViewModel(
                 remoteEmergencyAlerts = emptyList(),
                 familyMissions = emptyList(),
                 missionActionError = null,
-                missionConfirmationMessage = null
+                missionConfirmationMessage = null,
+                companionMemories = emptyList(),
+                privacySharingSettings = PrivacySharingSettings(),
+                dailySnapshots = emptyList(),
+                routineInsightSummary = RoutineInsightSummary(),
+                familyDailyReports = emptyList(),
+                familyWeeklyReports = emptyList(),
+                familyNotifications = emptyList(),
+                familyNotificationPrefs = FamilyNotificationPreferences()
             )
         }
     }
@@ -1258,9 +1323,8 @@ class SaathiViewModel(
                     }
                     val remoteById = remoteMeds.associateBy { it.id }
                     val pendingById = localPending.associateBy { it.id }
-                    val base = if (remoteMeds.isNotEmpty()) remoteMeds else _uiState.value.wellbeing.medications
-                    val merged = (base.map { pendingById[it.id] ?: it } +
-                        localPending.filter { it.id !in remoteById && base.none { b -> b.id == it.id } })
+                    val merged = (remoteMeds.map { pendingById[it.id] ?: it } +
+                        localPending.filter { it.id !in remoteById })
                         .distinctBy { it.id }
                     _uiState.update { state ->
                         val next = state.wellbeing.copy(medications = merged)
@@ -1412,18 +1476,24 @@ class SaathiViewModel(
                     if (summaryDate == today) {
                         val water = (summary["waterGlassesToday"] as? Number)?.toInt() ?: 0
                         val breathing = (summary["breathingMinutesToday"] as? Number)?.toInt() ?: 0
+                        val breathingSessions = (summary["breathingSessionsToday"] as? Number)?.toInt() ?: 0
                         val meditation = (summary["meditationMinutesToday"] as? Number)?.toInt() ?: 0
+                        val meditationSessions = (summary["meditationSessionsToday"] as? Number)?.toInt() ?: 0
                         _uiState.update { state ->
                             val curWater = if (state.wellbeing.waterDateIso == today) state.wellbeing.waterGlassesToday else 0
                             val curBreath = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.breathingMinutesToday else 0
+                            val curBreathSess = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.breathingSessionsToday else 0
                             val curMed = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.meditationMinutesToday else 0
+                            val curMedSess = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.meditationSessionsToday else 0
                             state.copy(
                                 wellbeing = state.wellbeing.copy(
                                     waterDateIso = today,
                                     waterGlassesToday = maxOf(water, curWater),
                                     exerciseDateIso = today,
                                     breathingMinutesToday = maxOf(breathing, curBreath),
-                                    meditationMinutesToday = maxOf(meditation, curMed)
+                                    breathingSessionsToday = maxOf(breathingSessions, curBreathSess),
+                                    meditationMinutesToday = maxOf(meditation, curMed),
+                                    meditationSessionsToday = maxOf(meditationSessions, curMedSess)
                                 )
                             )
                         }
@@ -1448,6 +1518,113 @@ class SaathiViewModel(
                             familyAssignedMission = topPendingTitle
                         )
                     }
+                }
+            }
+        }
+
+        intelligenceGateway?.let { intelGw ->
+            if (_uiState.value.selectedRole != UserRole.FAMILY) {
+                memoriesJob?.cancel()
+                memoriesJob = scope.launch {
+                    intelGw.observeMemories(elderlyId).collect { remoteMemories ->
+                        val localOnly = _uiState.value.companionMemories.filter { local ->
+                            remoteMemories.none { it.id == local.id }
+                        }
+                        val merged = (remoteMemories + localOnly)
+                            .distinctBy { it.id }
+                            .sortedByDescending { it.updatedAtMillis }
+                        _uiState.update { it.copy(companionMemories = merged) }
+                        intelligenceLocalStore?.saveMemories(merged)
+                    }
+                }
+            }
+
+            privacyJob?.cancel()
+            privacyJob = scope.launch {
+                intelGw.observePrivacySettings(elderlyId).collect { settings ->
+                    _uiState.update { it.copy(privacySharingSettings = settings) }
+                    intelligenceLocalStore?.savePrivacySettings(settings)
+                }
+            }
+
+            dailySnapshotsJob?.cancel()
+            dailySnapshotsJob = scope.launch {
+                intelGw.observeDailySnapshots(elderlyId).collect { snapshots ->
+                    val today = todayIsoDate()
+                    val merged = (snapshots + _uiState.value.dailySnapshots)
+                        .distinctBy { it.dateIso }
+                        .sortedByDescending { it.dateIso }
+                        .take(30)
+                    _uiState.update { state ->
+                        state.copy(
+                            dailySnapshots = merged,
+                            routineInsightSummary = CompanionIntelligenceEngine.analyzeRoutine(
+                                snapshots = merged,
+                                wellbeing = state.wellbeing,
+                                todayIso = today
+                            )
+                        )
+                    }
+                    intelligenceLocalStore?.saveDailySnapshots(merged)
+                }
+            }
+
+            dailyReportsJob?.cancel()
+            dailyReportsJob = scope.launch {
+                intelGw.observeDailyReports(elderlyId).collect { reports ->
+                    val merged = (reports + _uiState.value.familyDailyReports)
+                        .distinctBy { it.dateIso }
+                        .sortedByDescending { it.dateIso }
+                        .take(14)
+                    _uiState.update { it.copy(familyDailyReports = merged) }
+                    intelligenceLocalStore?.saveDailyReports(merged)
+                }
+            }
+
+            weeklyReportsJob?.cancel()
+            weeklyReportsJob = scope.launch {
+                intelGw.observeWeeklyReports(elderlyId).collect { reports ->
+                    val merged = (reports + _uiState.value.familyWeeklyReports)
+                        .distinctBy { it.weekId }
+                        .sortedByDescending { it.endDateIso }
+                        .take(8)
+                    _uiState.update { it.copy(familyWeeklyReports = merged) }
+                    intelligenceLocalStore?.saveWeeklyReports(merged)
+                }
+            }
+
+            familyNotificationsJob?.cancel()
+            familyNotificationsJob = scope.launch {
+                intelGw.observeFamilyNotifications(elderlyId).collect { notifications ->
+                    val prevIds = _uiState.value.familyNotifications.map { it.id }.toSet()
+                    val merged = notifications.distinctBy { it.id }.sortedByDescending { it.timestampMillis }
+                    _uiState.update { it.copy(familyNotifications = merged) }
+                    intelligenceLocalStore?.saveFamilyNotifications(merged)
+
+                    if (_uiState.value.selectedRole == UserRole.FAMILY && prevIds.isNotEmpty()) {
+                        val newest = merged.firstOrNull {
+                            !it.isRead && it.id !in prevIds &&
+                                (System.currentTimeMillis() - it.timestampMillis) < 300_000L
+                        }
+                        if (newest != null) {
+                            appContext?.let { ctx ->
+                                SaathiNotificationManager.showNotification(
+                                    context = ctx,
+                                    channelId = SaathiNotificationChannels.REMINDERS,
+                                    title = newest.title,
+                                    body = newest.message
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            notificationPrefsJob?.cancel()
+            notificationPrefsJob = scope.launch {
+                intelGw.observeNotificationPrefs(elderlyId).collect { prefs ->
+                    _uiState.update { it.copy(familyNotificationPrefs = prefs) }
+                    intelligenceLocalStore?.saveNotificationPrefs(prefs)
                 }
             }
         }
@@ -2520,6 +2697,7 @@ class SaathiViewModel(
                 honorificName = honorific
             )
         }
+        refreshCompanionIntelligenceOnActivity()
     }
 
     fun updateDigitalGuardInput(input: String) {
@@ -2630,7 +2808,7 @@ class SaathiViewModel(
         val cleanName = name.trim()
         if (cleanName.length < 2) return null
         val item = MedicationScheduleItem(
-            id = "med-${System.currentTimeMillis()}",
+            id = "med-${System.nanoTime()}",
             name = cleanName,
             dosage = dosage.trim().ifBlank { "1 tablet" },
             timeSlotLabel = timeSlotLabel.trim().ifBlank { "8:00 AM" },
@@ -2750,6 +2928,7 @@ class SaathiViewModel(
                 .filter { it.medicationId == match.id || it.medicationName?.equals(match.name, ignoreCase = true) == true }
                 .forEach { rem -> wellbeingGateway?.upsertReminder(uid, rem) }
         }
+        refreshCompanionIntelligenceOnActivity()
         return updated
     }
 
@@ -3049,6 +3228,7 @@ class SaathiViewModel(
                 wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
             }
         }
+        refreshCompanionIntelligenceOnActivity()
         return entry
     }
 
@@ -3096,6 +3276,7 @@ class SaathiViewModel(
                 wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
             }
         }
+        refreshCompanionIntelligenceOnActivity()
         return entry
     }
 
@@ -3140,6 +3321,7 @@ class SaathiViewModel(
                 wellbeingLocalStore?.saveState(_uiState.value.wellbeing)
             }
         }
+        refreshCompanionIntelligenceOnActivity()
         return entry
     }
 
@@ -3150,12 +3332,17 @@ class SaathiViewModel(
         val today = todayIsoDate()
         var nextWater = 0
         var breathing = 0
+        var breathingSessions = 0
         var meditation = 0
+        var meditationSessions = 0
         _uiState.update { state ->
             val current = if (state.wellbeing.waterDateIso == today) state.wellbeing.waterGlassesToday else 0
             nextWater = (totalGlasses ?: (current + deltaGlasses)).coerceIn(0, 20)
-            breathing = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.breathingMinutesToday else 0
-            meditation = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.meditationMinutesToday else 0
+            val sameDayExercise = state.wellbeing.exerciseDateIso == today
+            breathing = if (sameDayExercise) state.wellbeing.breathingMinutesToday else 0
+            breathingSessions = if (sameDayExercise) state.wellbeing.breathingSessionsToday else 0
+            meditation = if (sameDayExercise) state.wellbeing.meditationMinutesToday else 0
+            meditationSessions = if (sameDayExercise) state.wellbeing.meditationSessionsToday else 0
             state.copy(
                 wellbeing = state.wellbeing.copy(
                     waterDateIso = today,
@@ -3166,8 +3353,17 @@ class SaathiViewModel(
         persistWellbeingLocally()
         val uid = currentTargetElderlyUid()
         scope.launch {
-            wellbeingGateway?.updateDailySummary(uid, today, nextWater, breathing, meditation)
+            wellbeingGateway?.updateDailySummary(
+                elderlyUid = uid,
+                dateIso = today,
+                waterGlassesToday = nextWater,
+                breathingMinutesToday = breathing,
+                meditationMinutesToday = meditation,
+                breathingSessionsToday = breathingSessions,
+                meditationSessionsToday = meditationSessions
+            )
         }
+        refreshCompanionIntelligenceOnActivity()
         return nextWater
     }
 
@@ -3193,18 +3389,27 @@ class SaathiViewModel(
         val safeMins = minutes.coerceIn(1, 60)
         var nextWater = 0
         var nextBreathing = 0
+        var nextBreathingSessions = 0
         var nextMeditation = 0
+        var nextMeditationSessions = 0
         _uiState.update { state ->
             nextWater = if (state.wellbeing.waterDateIso == today) state.wellbeing.waterGlassesToday else 0
-            val curBreath = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.breathingMinutesToday else 0
-            val curMed = if (state.wellbeing.exerciseDateIso == today) state.wellbeing.meditationMinutesToday else 0
+            val sameDay = state.wellbeing.exerciseDateIso == today
+            val curBreath = if (sameDay) state.wellbeing.breathingMinutesToday else 0
+            val curBreathSessions = if (sameDay) state.wellbeing.breathingSessionsToday else 0
+            val curMed = if (sameDay) state.wellbeing.meditationMinutesToday else 0
+            val curMedSessions = if (sameDay) state.wellbeing.meditationSessionsToday else 0
             nextBreathing = if (type == WellbeingExerciseType.BREATHING) curBreath + safeMins else curBreath
+            nextBreathingSessions = if (type == WellbeingExerciseType.BREATHING) curBreathSessions + 1 else curBreathSessions
             nextMeditation = if (type == WellbeingExerciseType.MEDITATION) curMed + safeMins else curMed
+            nextMeditationSessions = if (type == WellbeingExerciseType.MEDITATION) curMedSessions + 1 else curMedSessions
             state.copy(
                 wellbeing = state.wellbeing.copy(
                     exerciseDateIso = today,
                     breathingMinutesToday = nextBreathing,
+                    breathingSessionsToday = nextBreathingSessions,
                     meditationMinutesToday = nextMeditation,
+                    meditationSessionsToday = nextMeditationSessions,
                     activeExercise = null
                 )
             )
@@ -3212,8 +3417,322 @@ class SaathiViewModel(
         persistWellbeingLocally()
         val uid = currentTargetElderlyUid()
         scope.launch {
-            wellbeingGateway?.updateDailySummary(uid, today, nextWater, nextBreathing, nextMeditation)
+            wellbeingGateway?.updateDailySummary(
+                elderlyUid = uid,
+                dateIso = today,
+                waterGlassesToday = nextWater,
+                breathingMinutesToday = nextBreathing,
+                meditationMinutesToday = nextMeditation,
+                breathingSessionsToday = nextBreathingSessions,
+                meditationSessionsToday = nextMeditationSessions
+            )
         }
+        refreshCompanionIntelligenceOnActivity()
+    }
+
+    // --- Companion Persistent Memory, Routine Intelligence, Privacy & Family Reports ---
+
+    fun saveCompanionMemory(
+        category: MemoryCategory,
+        topicKey: String,
+        fact: String,
+        isConfirmed: Boolean = true,
+        isEmotional: Boolean = false,
+        shareWithFamily: Boolean? = null,
+        source: RecordSource = RecordSource.AI_COMPANION
+    ): SaathiMemoryItem? {
+        val cleanFact = fact.trim().take(240)
+        if (cleanFact.isBlank()) return null
+
+        val nowMs = System.currentTimeMillis()
+        val state = _uiState.value
+        val uid = currentTargetElderlyUid()
+        val allowedByPrivacy = state.privacySharingSettings.allowsCategory(category, isEmotional)
+        val effectiveShare = (shareWithFamily ?: allowedByPrivacy) && allowedByPrivacy
+        val incoming = SaathiMemoryItem(
+            id = "mem-${System.nanoTime()}",
+            elderlyUid = uid,
+            category = category,
+            topicKey = CompanionIntelligenceEngine.normalizeTopicKey(
+                rawTopic = topicKey.ifBlank { cleanFact },
+                fallbackCategory = category
+            ),
+            fact = cleanFact,
+            isConfirmed = isConfirmed,
+            isEmotional = isEmotional,
+            shareWithFamily = effectiveShare,
+            source = source,
+            createdAtMillis = nowMs,
+            updatedAtMillis = nowMs,
+            lastReferencedAtMillis = nowMs
+        )
+        val (savedItem, updatedList) = CompanionIntelligenceEngine.upsertMemorySmart(
+            existing = state.companionMemories,
+            incoming = incoming,
+            privacySettings = state.privacySharingSettings
+        )
+        _uiState.update { it.copy(companionMemories = updatedList) }
+        scope.launch {
+            intelligenceLocalStore?.saveMemories(updatedList)
+            if (isCloudAvailable()) {
+                intelligenceGateway?.upsertMemory(uid, savedItem)
+            }
+        }
+        refreshCompanionIntelligenceOnActivity(syncToCloud = state.selectedRole != UserRole.FAMILY)
+        return savedItem
+    }
+
+    fun updateCompanionMemory(
+        memoryId: String,
+        updatedFact: String,
+        shareWithFamily: Boolean? = null
+    ) {
+        val cleanFact = updatedFact.trim().take(240)
+        if (cleanFact.isBlank()) return
+        val nowMs = System.currentTimeMillis()
+        val state = _uiState.value
+        var modified: SaathiMemoryItem? = null
+        val updated = state.companionMemories.map { item ->
+            if (item.id == memoryId) {
+                val allowed = state.privacySharingSettings.allowsCategory(item.category, item.isEmotional)
+                val nextShare = ((shareWithFamily ?: item.shareWithFamily) && allowed)
+                val next = item.copy(
+                    fact = cleanFact,
+                    isConfirmed = true,
+                    shareWithFamily = nextShare,
+                    updatedAtMillis = nowMs
+                )
+                modified = next
+                next
+            } else {
+                item
+            }
+        }
+        _uiState.update { it.copy(companionMemories = updated) }
+        val target = modified ?: return
+        val uid = currentTargetElderlyUid()
+        scope.launch {
+            intelligenceLocalStore?.saveMemories(updated)
+            if (isCloudAvailable()) {
+                intelligenceGateway?.upsertMemory(uid, target)
+            }
+        }
+        refreshCompanionIntelligenceOnActivity(syncToCloud = state.selectedRole != UserRole.FAMILY)
+    }
+
+    fun deleteCompanionMemory(memoryId: String) {
+        val state = _uiState.value
+        val updated = state.companionMemories.filterNot { it.id == memoryId }
+        if (updated.size == state.companionMemories.size) return
+        _uiState.update { it.copy(companionMemories = updated) }
+        val uid = currentTargetElderlyUid()
+        scope.launch {
+            intelligenceLocalStore?.saveMemories(updated)
+            if (isCloudAvailable()) {
+                intelligenceGateway?.deleteMemory(uid, memoryId)
+            }
+        }
+        refreshCompanionIntelligenceOnActivity(syncToCloud = state.selectedRole != UserRole.FAMILY)
+    }
+
+    fun updatePrivacySharingSettings(nextSettings: PrivacySharingSettings) {
+        val stamped = nextSettings.copy(updatedAtMillis = System.currentTimeMillis())
+        val currentMemories = _uiState.value.companionMemories
+        val changedMemories = mutableListOf<SaathiMemoryItem>()
+        val syncedMemories = currentMemories.map { item ->
+            val allowed = stamped.allowsCategory(item.category, item.isEmotional)
+            if (!allowed && item.shareWithFamily) {
+                val hidden = item.copy(shareWithFamily = false, updatedAtMillis = stamped.updatedAtMillis)
+                changedMemories += hidden
+                hidden
+            } else {
+                item
+            }
+        }
+        _uiState.update {
+            it.copy(
+                privacySharingSettings = stamped,
+                companionMemories = syncedMemories
+            )
+        }
+        val uid = currentTargetElderlyUid()
+        scope.launch {
+            intelligenceLocalStore?.savePrivacySettings(stamped)
+            if (changedMemories.isNotEmpty()) {
+                intelligenceLocalStore?.saveMemories(syncedMemories)
+            }
+            if (isCloudAvailable()) {
+                intelligenceGateway?.savePrivacySettings(uid, stamped)
+                changedMemories.forEach { intelligenceGateway?.upsertMemory(uid, it) }
+            }
+        }
+        refreshCompanionIntelligenceOnActivity(syncToCloud = _uiState.value.selectedRole != UserRole.FAMILY)
+    }
+
+    fun updateFamilyNotificationPrefs(prefs: FamilyNotificationPreferences) {
+        val stamped = prefs.copy(updatedAtMillis = System.currentTimeMillis())
+        _uiState.update { it.copy(familyNotificationPrefs = stamped) }
+        val uid = currentTargetElderlyUid()
+        scope.launch {
+            intelligenceLocalStore?.saveNotificationPrefs(stamped)
+            if (isCloudAvailable()) {
+                intelligenceGateway?.saveNotificationPrefs(uid, stamped)
+            }
+        }
+    }
+
+    fun markFamilyNotificationRead(notificationId: String) {
+        val updated = _uiState.value.familyNotifications.map {
+            if (it.id == notificationId) it.copy(isRead = true) else it
+        }
+        _uiState.update { it.copy(familyNotifications = updated) }
+        val uid = currentTargetElderlyUid()
+        scope.launch {
+            intelligenceLocalStore?.saveFamilyNotifications(updated)
+            if (isCloudAvailable()) {
+                intelligenceGateway?.markNotificationRead(uid, notificationId)
+            }
+        }
+    }
+
+    fun refreshCompanionIntelligenceOnActivity(syncToCloud: Boolean = _uiState.value.selectedRole != UserRole.FAMILY) {
+        val today = todayIsoDate()
+        val state = _uiState.value
+        val existingToday = state.dailySnapshots.firstOrNull { it.dateIso == today }
+        val todaySnapshot = CompanionIntelligenceEngine.buildDailySnapshot(
+            dateIso = today,
+            wellbeing = state.wellbeing,
+            checkedInToday = state.hasCheckedInToday,
+            checkInTime = state.lastCheckInTime,
+            existingSnapshot = existingToday
+        )
+        val nextSnapshots = (listOf(todaySnapshot) + state.dailySnapshots.filterNot { it.dateIso == today })
+            .sortedByDescending { it.dateIso }
+            .take(30)
+
+        val routine = CompanionIntelligenceEngine.analyzeRoutine(
+            snapshots = nextSnapshots,
+            wellbeing = state.wellbeing,
+            todayIso = today
+        )
+        val dailyReport = CompanionIntelligenceEngine.buildDailyReport(
+            dateIso = today,
+            snapshot = todaySnapshot,
+            wellbeing = state.wellbeing,
+            familyMissions = state.familyMissions,
+            memories = state.companionMemories,
+            routine = routine,
+            privacy = state.privacySharingSettings
+        )
+        val weeklyReport = CompanionIntelligenceEngine.buildWeeklyReport(
+            endDateIso = today,
+            snapshots = nextSnapshots,
+            wellbeing = state.wellbeing,
+            routine = routine,
+            privacy = state.privacySharingSettings
+        )
+        val newNotifications = CompanionIntelligenceEngine.evaluateFamilyNotifications(
+            dateIso = today,
+            snapshots = nextSnapshots,
+            wellbeing = state.wellbeing,
+            prefs = state.familyNotificationPrefs,
+            privacy = state.privacySharingSettings,
+            existingIds = state.familyNotifications.map { it.id }.toSet()
+        )
+        val nextNotifications = (newNotifications + state.familyNotifications)
+            .distinctBy { it.id }
+            .sortedByDescending { it.timestampMillis }
+            .take(40)
+        val nextDailyReports = (listOf(dailyReport) + state.familyDailyReports.filterNot { it.dateIso == today })
+            .sortedByDescending { it.dateIso }
+            .take(14)
+        val nextWeeklyReports = (listOf(weeklyReport) + state.familyWeeklyReports.filterNot { it.weekId == weeklyReport.weekId })
+            .sortedByDescending { it.endDateIso }
+            .take(8)
+
+        _uiState.update {
+            it.copy(
+                dailySnapshots = nextSnapshots,
+                routineInsightSummary = routine,
+                familyDailyReports = nextDailyReports,
+                familyWeeklyReports = nextWeeklyReports,
+                familyNotifications = nextNotifications
+            )
+        }
+
+        val uid = currentTargetElderlyUid()
+        scope.launch {
+            intelligenceLocalStore?.saveDailySnapshots(nextSnapshots)
+            intelligenceLocalStore?.saveDailyReports(nextDailyReports)
+            intelligenceLocalStore?.saveWeeklyReports(nextWeeklyReports)
+            if (newNotifications.isNotEmpty()) {
+                intelligenceLocalStore?.saveFamilyNotifications(nextNotifications)
+            }
+            if (syncToCloud && isCloudAvailable()) {
+                intelligenceGateway?.upsertDailySnapshot(uid, todaySnapshot)
+                intelligenceGateway?.upsertDailyReport(uid, dailyReport)
+                intelligenceGateway?.upsertWeeklyReport(uid, weeklyReport)
+                newNotifications.forEach { intelligenceGateway?.upsertFamilyNotification(uid, it) }
+            }
+        }
+    }
+
+    fun buildPromptMemoryContext(queryHint: String = ""): String {
+        val state = _uiState.value
+        val relevant = CompanionIntelligenceEngine.retrieveRelevantMemories(
+            query = queryHint,
+            memories = state.companionMemories,
+            maxItems = 8
+        )
+        if (relevant.isEmpty()) return ""
+        return relevant.joinToString("; ") { mem ->
+            val tag = if (mem.isConfirmed) mem.category.displayLabel else "${mem.category.displayLabel} (inferred)"
+            "[$tag] ${mem.fact}"
+        }
+    }
+
+    fun buildPromptRoutineContext(): String {
+        val routine = _uiState.value.routineInsightSummary
+        if (routine.observedDaysCount == 0 && routine.usualMedicationTimings.isEmpty()) return ""
+        return buildString {
+            append("Observed days: ${routine.observedDaysCount}. ")
+            routine.typicalWakeTime?.let { append("Typical wake time: $it. ") }
+            if (routine.usualMedicationTimings.isNotEmpty()) {
+                append("Medication rhythm: ${routine.usualMedicationTimings.joinToString(", ")}. ")
+            }
+            routine.averageWaterGlasses?.let {
+                append("Recent avg hydration: ${"%.1f".format(it)} glasses/day. ")
+            }
+            if (routine.positiveHighlights.isNotEmpty()) {
+                append("Highlights: ${routine.positiveHighlights.joinToString(" | ")}. ")
+            }
+            routine.moodPatternNote?.let { append("Mood pattern: $it.") }
+        }.trim()
+    }
+
+    fun buildPromptWellbeingContext(): String {
+        val today = todayIsoDate()
+        val state = _uiState.value
+        val wb = state.wellbeing
+        val medsText = if (wb.medications.isEmpty()) {
+            "No medications registered yet"
+        } else {
+            wb.medications.joinToString("; ") { m ->
+                val st = m.statusOn(today)
+                val takenAt = if (st == MedicationDoseStatus.TAKEN && !m.takenAtLabel.isNullOrBlank()) " (${m.takenAtLabel})" else ""
+                "${m.name} ${m.dosage} @ ${m.timeSlotLabel}: ${st.displayLabel}$takenAt"
+            }
+        }
+        val water = if (wb.waterDateIso == today) wb.waterGlassesToday else 0
+        val breathMins = if (wb.exerciseDateIso == today) wb.breathingMinutesToday else 0
+        val breathSess = if (wb.exerciseDateIso == today) wb.breathingSessionsToday else 0
+        val medMins = if (wb.exerciseDateIso == today) wb.meditationMinutesToday else 0
+        val medSess = if (wb.exerciseDateIso == today) wb.meditationSessionsToday else 0
+        val latestMood = wb.moodHistory.firstOrNull { it.dateIso == today }?.let { "${it.mood} (${it.timeLabel})" }
+            ?: "Not recorded today"
+        return "Check-in=${if (state.hasCheckedInToday) "Done (${state.lastCheckInTime ?: ""})" else "Pending"}; " +
+            "Meds=[$medsText]; Water=$water/${wb.waterGoalGlasses}; " +
+            "Breathing=$breathSess sessions ($breathMins mins); Meditation=$medSess sessions ($medMins mins); Mood today=$latestMood."
     }
 
     fun clearHomeWallpaper(onComplete: (() -> Unit)? = null) {
@@ -3294,7 +3813,9 @@ class SaathiViewModel(
                         photoDeleter = repo::deleteStoredPhotoIfOwned,
                         missionsGateway = FirebaseFamilyMissionsRepository(backendClient),
                         wallpaperCopier = { uri -> WallpaperStorage.copyWallpaperToAppStorage(appContext, uri) },
-                        wallpaperDeleter = { uri -> WallpaperStorage.deleteStoredWallpaper(appContext, uri) }
+                        wallpaperDeleter = { uri -> WallpaperStorage.deleteStoredWallpaper(appContext, uri) },
+                        intelligenceGateway = FirebaseCompanionIntelligenceRepository(backendClient),
+                        intelligenceLocalStore = DataStoreCompanionIntelligenceStore(appContext)
                     ) as T
                 }
             }

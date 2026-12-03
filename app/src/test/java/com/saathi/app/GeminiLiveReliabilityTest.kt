@@ -69,7 +69,10 @@ private class FakeSessionConfigProvider : GeminiSessionConfigProvider {
         contactCount: Int,
         interestsPrefs: ElderlyInterestsPreferences,
         recentMissions: List<String>,
-        familyAssignedMission: String?
+        familyAssignedMission: String?,
+        memoryContext: String,
+        routineContext: String,
+        wellbeingContext: String
     ): GeminiTokenFetchResult {
         nextError?.let { return it }
         return GeminiTokenFetchResult.Success(

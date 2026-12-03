@@ -75,7 +75,7 @@ class FirebaseAuthRepository(
                     name = cleanName,
                     email = cleanEmail,
                     role = role,
-                    linkedElderlyIds = if (role == BackendUserRole.FAMILY) listOf("default-appa-profile") else emptyList()
+                    linkedElderlyIds = emptyList()
                 )
             )
         }
@@ -163,10 +163,12 @@ class FirebaseAuthRepository(
             return AuthOutcome.Success(
                 UserAccount(
                     uid = if (expectedRole == BackendUserRole.ELDERLY) "local-senior" else "local-family",
-                    name = if (expectedRole == BackendUserRole.ELDERLY) "Ramesh Sharma" else "Aarav",
+                    name = cleanEmail.substringBefore("@").ifBlank {
+                        if (expectedRole == BackendUserRole.ELDERLY) "Grandpa" else "Family Member"
+                    },
                     email = cleanEmail,
                     role = expectedRole,
-                    linkedElderlyIds = if (expectedRole == BackendUserRole.FAMILY) listOf("default-appa-profile") else emptyList()
+                    linkedElderlyIds = emptyList()
                 )
             )
         }

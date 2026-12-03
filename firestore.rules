@@ -285,6 +285,56 @@ service cloud.firestore {
 
         allow delete: if isLinkedFamily(elderlyUid);
       }
+
+      // Structured persistent AI memories owned by Grandpa; family only reads explicitly shared items.
+      match /memories/{memoryId} {
+        allow read: if isOwner(elderlyUid) || (isLinkedFamily(elderlyUid) && resource.data.shareWithFamily == true);
+        allow create, update: if isOwner(elderlyUid) && request.resource.data.elderlyUid == elderlyUid;
+        allow delete: if isOwner(elderlyUid);
+      }
+
+      // Grandpa's granular family-sharing privacy controls.
+      match /privacySettings/{docId} {
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow create, update: if isOwner(elderlyUid);
+        allow delete: if false;
+      }
+
+      // Daily aggregated wellbeing snapshots used for routine analysis and trend reports.
+      match /wellbeingDaily/{dateIso} {
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow create, update: if isOwner(elderlyUid);
+        allow delete: if false;
+      }
+
+      // Privacy-filtered daily & weekly family insight reports.
+      match /dailyReports/{dateIso} {
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow create, update: if isOwner(elderlyUid);
+        allow delete: if false;
+      }
+
+      match /weeklyReports/{weekId} {
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow create, update: if isOwner(elderlyUid);
+        allow delete: if false;
+      }
+
+      // Pattern-based family notifications (family can mark read).
+      match /familyNotifications/{notifId} {
+        allow read: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow create: if isOwner(elderlyUid);
+        allow update: if isOwner(elderlyUid) || (
+          isLinkedFamily(elderlyUid) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
+        );
+        allow delete: if false;
+      }
+
+      match /notificationPrefs/{docId} {
+        allow read, create, update: if isOwner(elderlyUid) || isLinkedFamily(elderlyUid);
+        allow delete: if false;
+      }
     }
 
     // 5. SOS emergency alerts (root collection queryable across linked elderly profiles)

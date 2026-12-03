@@ -45,7 +45,9 @@ class DataStoreWellbeingStore(
         val WATER_COUNT = intPreferencesKey("water_glasses_today")
         val EXERCISE_DATE = stringPreferencesKey("exercise_date_iso")
         val BREATHING_MINS = intPreferencesKey("breathing_minutes_today")
+        val BREATHING_SESSIONS = intPreferencesKey("breathing_sessions_today")
         val MEDITATION_MINS = intPreferencesKey("meditation_minutes_today")
+        val MEDITATION_SESSIONS = intPreferencesKey("meditation_sessions_today")
         val PENDING_DELETED_REMINDER_IDS = stringSetPreferencesKey("pending_deleted_reminders")
     }
 
@@ -75,7 +77,9 @@ class DataStoreWellbeingStore(
             prefs[Keys.WATER_COUNT] = state.waterGlassesToday
             if (state.exerciseDateIso != null) prefs[Keys.EXERCISE_DATE] = state.exerciseDateIso
             prefs[Keys.BREATHING_MINS] = state.breathingMinutesToday
+            prefs[Keys.BREATHING_SESSIONS] = state.breathingSessionsToday
             prefs[Keys.MEDITATION_MINS] = state.meditationMinutesToday
+            prefs[Keys.MEDITATION_SESSIONS] = state.meditationSessionsToday
         }
     }
 
@@ -87,7 +91,7 @@ class DataStoreWellbeingStore(
 
     private fun decodeState(prefs: Preferences): WellbeingState {
         val medsRaw = prefs[Keys.MEDICATIONS_JSON]
-        val meds = if (medsRaw != null) decodeMedications(medsRaw) else WellbeingState.defaultSampleMedications()
+        val meds = if (medsRaw != null) decodeMedications(medsRaw) else emptyList()
         return WellbeingState(
             medications = meds,
             reminders = prefs[Keys.REMINDERS_JSON]?.let(::decodeReminders).orEmpty(),
@@ -98,7 +102,9 @@ class DataStoreWellbeingStore(
             waterGlassesToday = prefs[Keys.WATER_COUNT] ?: 0,
             exerciseDateIso = prefs[Keys.EXERCISE_DATE],
             breathingMinutesToday = prefs[Keys.BREATHING_MINS] ?: 0,
-            meditationMinutesToday = prefs[Keys.MEDITATION_MINS] ?: 0
+            breathingSessionsToday = prefs[Keys.BREATHING_SESSIONS] ?: 0,
+            meditationMinutesToday = prefs[Keys.MEDITATION_MINS] ?: 0,
+            meditationSessionsToday = prefs[Keys.MEDITATION_SESSIONS] ?: 0
         )
     }
 
@@ -139,7 +145,7 @@ class DataStoreWellbeingStore(
                     pendingSync = o.optBoolean("pendingSync", false)
                 )
             }
-        }.getOrElse { WellbeingState.defaultSampleMedications() }
+        }.getOrElse { emptyList() }
 
     private fun encodeReminders(list: List<SaathiReminder>): String = JSONArray().apply {
         list.forEach { r ->

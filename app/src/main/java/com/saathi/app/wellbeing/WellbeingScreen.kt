@@ -200,6 +200,34 @@ fun WellbeingScreen(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
 
+                if (state.medications.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = CreamBackground,
+                        border = BorderStroke(1.dp, BorderSoft),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "No medicines added yet",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                            Text(
+                                text = "Tap the + button above whenever you want to add your prescribed medications.",
+                                style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                            )
+                        }
+                    }
+                }
+
                 state.medications.forEach { med ->
                     val statusToday = med.statusOn(todayIso)
                     val taken = statusToday == MedicationDoseStatus.TAKEN

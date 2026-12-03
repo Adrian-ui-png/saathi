@@ -80,19 +80,19 @@ class FirebaseRemoteSyncRepository(
         val firebaseAuth = auth ?: return AuthSessionResult(
             success = true,
             uid = "local-senior",
-            elderlyId = "default-appa-profile"
+            elderlyId = "local-senior"
         )
         val db = firestore ?: return AuthSessionResult(
             success = true,
             uid = "local-senior",
-            elderlyId = "default-appa-profile"
+            elderlyId = "local-senior"
         )
 
         val user = firebaseAuth.currentUser ?: signInAnonymouslyAwait(firebaseAuth)
             ?: return AuthSessionResult(success = false, errorMessage = "Unable to start Firebase session.")
 
         val uid = user.uid
-        val normalizedCode = pairingCode.trim().uppercase().ifEmpty { "SAATHI-7429" }
+        val normalizedCode = pairingCode.trim().uppercase()
 
         runCatching {
             setDocumentAwait(
@@ -147,12 +147,12 @@ class FirebaseRemoteSyncRepository(
         val firebaseAuth = auth ?: return AuthSessionResult(
             success = true,
             uid = "local-family",
-            elderlyId = "default-appa-profile"
+            elderlyId = ""
         )
         val db = firestore ?: return AuthSessionResult(
             success = true,
             uid = "local-family",
-            elderlyId = "default-appa-profile"
+            elderlyId = ""
         )
 
         val user = if (email.isNotBlank() && password.length >= 6) {
@@ -180,7 +180,7 @@ class FirebaseRemoteSyncRepository(
         return if (pairingCode.isNotBlank()) {
             linkElderlyByPairingCode(pairingCode)
         } else {
-            AuthSessionResult(success = true, uid = uid, elderlyId = "default-appa-profile")
+            AuthSessionResult(success = true, uid = uid, elderlyId = "")
         }
     }
 
@@ -193,9 +193,8 @@ class FirebaseRemoteSyncRepository(
         }
         if (firebaseAuth == null || db == null) {
             return AuthSessionResult(
-                success = true,
-                uid = "local-family",
-                elderlyId = "default-appa-profile"
+                success = false,
+                errorMessage = "Cloud connection unavailable for pairing."
             )
         }
 
@@ -252,9 +251,9 @@ class FirebaseRemoteSyncRepository(
 
                     val config = RemoteElderlyConfig(
                         elderlyId = elderlyId,
-                        elderlyName = snapshot.getString("name") ?: "Ramesh Sharma",
+                        elderlyName = snapshot.getString("name") ?: "",
                         honorificName = snapshot.getString("honorificName") ?: "Appa",
-                        pairingCode = snapshot.getString("pairingCode") ?: "SAATHI-7429",
+                        pairingCode = snapshot.getString("pairingCode") ?: "",
                         preferredLanguage = AppLanguage.fromCode(snapshot.getString("preferredLanguage")),
                         textSize = ElderlyTextSize.fromString(snapshot.getString("textSize")),
                         simplifiedMode = snapshot.getBoolean("simplifiedMode") ?: false,

@@ -128,6 +128,56 @@ object LauncherHelper {
         }.getOrDefault(false)
     }
 
+    /**
+     * Resolves and launches the installed external "Digital Guard Shield" app from Launcher apps.
+     * Returns false if not installed or unable to start so callers can fall back gracefully.
+     */
+    fun launchExternalDigitalGuardApp(context: Context): Boolean {
+        val pm = context.packageManager
+        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val resolveInfos: List<ResolveInfo> = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(
+                    mainIntent,
+                    PackageManager.ResolveInfoFlags.of(0L)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(mainIntent, 0)
+            }
+        }.getOrDefault(emptyList())
+
+        val candidates = resolveInfos.mapNotNull { info ->
+            val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+            val label = runCatching { info.loadLabel(pm)?.toString() }.getOrNull().orEmpty()
+            pkg to label
+        }
+        val targetPackage = findMatchingDigitalGuardPackage(candidates, context.packageName) ?: return false
+        return launchApp(context, targetPackage)
+    }
+
+    internal fun findMatchingDigitalGuardPackage(
+        candidates: List<Pair<String, String>>,
+        ownPackage: String
+    ): String? {
+        val eligible = candidates
+            .map { (pkg, label) ->
+                pkg.trim() to label.trim().replace(Regex("\\s+"), " ")
+            }
+            .filter { (pkg, _) -> pkg.isNotBlank() && pkg != ownPackage }
+
+        return eligible.firstOrNull { (_, label) -> label.equals("Digital Guard Shield", ignoreCase = true) }?.first
+            ?: eligible.firstOrNull { (_, label) -> label.contains("digital guard shield", ignoreCase = true) }?.first
+            ?: eligible.firstOrNull { (_, label) -> label.equals("Digital Guard", ignoreCase = true) }?.first
+            ?: eligible.firstOrNull { (pkg, label) ->
+                label.contains("digital guard", ignoreCase = true) ||
+                    pkg.contains("digitalguard", ignoreCase = true) ||
+                    pkg.contains("digital_guard", ignoreCase = true)
+            }?.first
+    }
+
     fun dialPhoneNumber(context: Context, phoneNumber: String): Boolean {
         val sanitized = phoneNumber.filter { it.isDigit() || it == '+' }
         if (sanitized.isEmpty()) return false

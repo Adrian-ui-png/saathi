@@ -271,7 +271,10 @@ class AssistantViewModel(
                     contactCount = contactCount,
                     interestsPrefs = appState.remoteConfig.toInterestsPreferences(),
                     recentMissions = appState.recentMissionHistory,
-                    familyAssignedMission = appState.familyAssignedMission
+                    familyAssignedMission = appState.familyAssignedMission,
+                    memoryContext = saathiViewModel.buildPromptMemoryContext(),
+                    routineContext = saathiViewModel.buildPromptRoutineContext(),
+                    wellbeingContext = saathiViewModel.buildPromptWellbeingContext()
                 )
             ) {
                 is GeminiTokenFetchResult.Error -> {

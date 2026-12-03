@@ -149,6 +149,8 @@ fun FamilyDashboardScreen(
     onOpenDigitalGuard: () -> Unit,
     onOpenEditInterests: () -> Unit = {},
     onAssignMission: (title: String, scheduledDate: String, scheduledTime: String, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
+    onMarkNotificationRead: (String) -> Unit = {},
+    onUpdateNotificationPrefs: (com.saathi.app.intelligence.FamilyNotificationPreferences) -> Unit = {},
     onSwitchRole: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -184,7 +186,9 @@ fun FamilyDashboardScreen(
         FamilySubPage.ALERTS -> {
             FamilyAlertsView(
                 alerts = state.emergencyAlerts,
+                patternNotifications = state.familyNotifications,
                 onResolveAlert = onResolveAlert,
+                onMarkNotificationRead = onMarkNotificationRead,
                 onBackClick = { subPage = FamilySubPage.NONE },
                 modifier = modifier
             )
@@ -235,6 +239,7 @@ fun FamilyDashboardScreen(
                     onToggleDailyReminder = onToggleDailyReminder,
                     onToggleLocationSharing = onToggleLocationSharing,
                     onOpenDigitalGuard = onOpenDigitalGuard,
+                    onUpdateNotificationPrefs = onUpdateNotificationPrefs,
                     onSwitchRole = onSwitchRole
                 )
             }
@@ -265,14 +270,15 @@ private fun FamilyHomeTabContent(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Header matching Screen 6: "Hi, Aarav!" + circular profile icon
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val greetingName = state.currentUser?.name?.ifBlank { state.familyNameInput }
+                ?: state.familyNameInput.ifBlank { "Family" }
             Text(
-                text = stringResource(R.string.family_greeting, state.familyNameInput),
+                text = stringResource(R.string.family_greeting, greetingName),
                 style = MaterialTheme.typography.headlineLarge.copy(
                     color = TextPrimary,
                     fontWeight = FontWeight.ExtraBold
@@ -345,8 +351,14 @@ private fun FamilyHomeTabContent(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val elderDisplayName = state.remoteConfig.elderlyName.ifBlank { state.remoteConfig.honorificName }
+                val elderInitials = elderDisplayName.split(Regex("\\s+"))
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.take(1).uppercase() }
+                    .ifBlank { "S" }
                 ContactAvatarCircle(
-                    initials = "RS",
+                    initials = elderInitials,
                     backgroundColor = DeepTealContainer,
                     contentColor = DeepTeal,
                     size = 60.dp
@@ -354,7 +366,13 @@ private fun FamilyHomeTabContent(
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${state.remoteConfig.honorificName} (${state.remoteConfig.elderlyName})",
+                        text = if (state.remoteConfig.elderlyName.isNotBlank() &&
+                            !state.remoteConfig.elderlyName.equals(state.remoteConfig.honorificName, ignoreCase = true)
+                        ) {
+                            "${state.remoteConfig.honorificName} (${state.remoteConfig.elderlyName})"
+                        } else {
+                            elderDisplayName.ifBlank { "Connected Senior" }
+                        },
                         style = MaterialTheme.typography.titleLarge.copy(
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold
@@ -1160,7 +1178,9 @@ private fun FamilyLocationView(
 @Composable
 private fun FamilyAlertsView(
     alerts: List<EmergencyAlert>,
+    patternNotifications: List<com.saathi.app.intelligence.SaathiFamilyNotification>,
     onResolveAlert: (String) -> Unit,
+    onMarkNotificationRead: (String) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1207,6 +1227,10 @@ private fun FamilyAlertsView(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            FamilyPatternNotificationsSection(
+                notifications = patternNotifications,
+                onMarkNotificationRead = onMarkNotificationRead
+            )
             alerts.forEach { alert ->
                 AlertListRowCard(
                     alert = alert,
@@ -1319,6 +1343,8 @@ private fun FamilyHistoryTabContent(state: SaathiUiState) {
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        FamilyReportsHistorySection(state = state)
+
         Text(
             text = stringResource(R.string.family_checkin_history),
             style = MaterialTheme.typography.headlineMedium.copy(
@@ -1360,90 +1386,92 @@ private fun FamilyHistoryTabContent(state: SaathiUiState) {
             }
         }
 
-        // Synced Medication & Wellbeing Summary (no private conversation transcripts exposed)
+        // Synced Medication & Wellbeing Summary (strictly governed by Grandpa's privacy settings; never exposes private transcripts)
         val todayIso = remember { java.time.LocalDate.now().toString() }
         val wb = state.wellbeing
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.wellbeing_medications),
-            style = MaterialTheme.typography.titleLarge.copy(
-                color = TextPrimary,
-                fontWeight = FontWeight.Bold
+        if (state.privacySharingSettings.shareWellbeingSummary) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.wellbeing_medications),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
             )
-        )
-        wb.medications.forEach { med ->
-            val st = med.statusOn(todayIso)
-            val isTaken = st == com.saathi.app.wellbeing.MedicationDoseStatus.TAKEN
-            val isSkipped = st == com.saathi.app.wellbeing.MedicationDoseStatus.SKIPPED
+            wb.medications.forEach { med ->
+                val st = med.statusOn(todayIso)
+                val isTaken = st == com.saathi.app.wellbeing.MedicationDoseStatus.TAKEN
+                val isSkipped = st == com.saathi.app.wellbeing.MedicationDoseStatus.SKIPPED
+                SaathiSurfaceCard(
+                    contentPadding = PaddingValues(14.dp),
+                    cornerRadius = 20.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = med.name,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                            Text(
+                                text = "${med.dosage} • ${med.timeSlotLabel}",
+                                style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                            )
+                        }
+                        StatusPill(
+                            text = if (isTaken) (med.takenAtLabel ?: st.displayLabel) else st.displayLabel,
+                            backgroundColor = when {
+                                isTaken -> SafeGreenBg
+                                isSkipped -> WarmAmberBg
+                                else -> DeepTealContainer
+                            },
+                            contentColor = when {
+                                isTaken -> SafeGreenAccent
+                                isSkipped -> WarmAmberAccent
+                                else -> DeepTeal
+                            }
+                        )
+                    }
+                }
+            }
+
+            val water = if (wb.waterDateIso == todayIso) wb.waterGlassesToday else 0
+            val latestMood = if (state.privacySharingSettings.shareEmotionalInsights) wb.moodHistory.firstOrNull() else null
             SaathiSurfaceCard(
                 contentPadding = PaddingValues(14.dp),
                 cornerRadius = 20.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = med.name,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.wellbeing_title),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold
                         )
+                    )
+                    Text(
+                        text = "${stringResource(R.string.wellbeing_water_title)}: $water / ${wb.waterGoalGlasses}",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                    )
+                    if (latestMood != null) {
                         Text(
-                            text = "${med.dosage} • ${med.timeSlotLabel}",
-                            style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                            text = "${stringResource(R.string.wellbeing_mood_title)}: ${latestMood.mood} (${latestMood.timeLabel})",
+                            style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
                         )
                     }
-                    StatusPill(
-                        text = if (isTaken) (med.takenAtLabel ?: st.displayLabel) else st.displayLabel,
-                        backgroundColor = when {
-                            isTaken -> SafeGreenBg
-                            isSkipped -> WarmAmberBg
-                            else -> DeepTealContainer
-                        },
-                        contentColor = when {
-                            isTaken -> SafeGreenAccent
-                            isSkipped -> WarmAmberAccent
-                            else -> DeepTeal
-                        }
-                    )
-                }
-            }
-        }
-
-        val water = if (wb.waterDateIso == todayIso) wb.waterGlassesToday else 0
-        val latestMood = wb.moodHistory.firstOrNull()
-        SaathiSurfaceCard(
-            contentPadding = PaddingValues(14.dp),
-            cornerRadius = 20.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(R.string.wellbeing_title),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-                Text(
-                    text = "${stringResource(R.string.wellbeing_water_title)}: $water / ${wb.waterGoalGlasses}",
-                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
-                )
-                if (latestMood != null) {
                     Text(
-                        text = "${stringResource(R.string.wellbeing_mood_title)}: ${latestMood.mood} (${latestMood.timeLabel})",
+                        text = "${stringResource(R.string.wellbeing_reminders_title)}: ${wb.reminders.count { it.isActive }} active",
                         style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
                     )
                 }
-                Text(
-                    text = "${stringResource(R.string.wellbeing_reminders_title)}: ${wb.reminders.count { it.isActive }} active",
-                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
-                )
             }
         }
     }
@@ -1460,6 +1488,7 @@ private fun FamilySettingsTabContent(
     onToggleDailyReminder: () -> Unit,
     onToggleLocationSharing: () -> Unit,
     onOpenDigitalGuard: () -> Unit,
+    onUpdateNotificationPrefs: (com.saathi.app.intelligence.FamilyNotificationPreferences) -> Unit,
     onSwitchRole: () -> Unit
 ) {
     var pairingCodeInput by remember { mutableStateOf(state.familyPairingCode) }
@@ -1630,6 +1659,11 @@ private fun FamilySettingsTabContent(
                 }
             }
         }
+
+        FamilyNotificationPreferencesCard(
+            prefs = state.familyNotificationPrefs,
+            onUpdatePrefs = onUpdateNotificationPrefs
+        )
 
         Button(
             onClick = onSwitchRole,

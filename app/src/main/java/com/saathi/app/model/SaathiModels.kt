@@ -54,10 +54,10 @@ enum class HomeShortcutOption {
 
 @Immutable
 data class RemoteElderlyConfig(
-    val elderlyId: String = "default-appa-profile",
-    val elderlyName: String = "Ramesh Sharma",
+    val elderlyId: String = "",
+    val elderlyName: String = "",
     val honorificName: String = "Appa",
-    val pairingCode: String = "SAATHI-7429",
+    val pairingCode: String = "",
     val preferredLanguage: AppLanguage = AppLanguage.ENGLISH,
     val textSize: ElderlyTextSize = ElderlyTextSize.LARGE,
     val simplifiedMode: Boolean = false,
@@ -277,44 +277,21 @@ data class RemoteSetupSettings(
 )
 
 object SaathiSampleData {
-    val elderlyProfile = ElderlyProfile(
-        fullName = "Ramesh Sharma",
-        honorificName = "Ramesh ji",
-        age = 74,
-        city = "Indiranagar, Bengaluru",
-        isConnected = true,
-        lastActive = "Active 2 mins ago",
-        batteryPercent = 84,
+    val emptyElderlyProfile = ElderlyProfile(
+        fullName = "",
+        honorificName = "Appa",
+        age = 0,
+        city = "",
+        isConnected = false,
+        lastActive = "Not active yet",
+        batteryPercent = 0,
         locationAddress = "Waiting for live GPS fix",
         locationUpdatedAt = "On SOS trigger"
     )
 
-    val initialAlerts = listOf(
-        EmergencyAlert(
-            id = "a1",
-            title = "Suspicious SMS link blocked",
-            detail = "Ramesh ji checked an unknown electricity bill message in Digital Guard.",
-            timestamp = "Today, 9:40 AM",
-            isResolved = true,
-            isCritical = false
-        ),
-        EmergencyAlert(
-            id = "a2",
-            title = "Morning Check-in pending",
-            detail = "Waiting for today's morning tap from Ramesh ji.",
-            timestamp = "Today, 8:30 AM",
-            isResolved = false,
-            isCritical = false
-        )
-    )
+    val initialAlerts: List<EmergencyAlert> = emptyList()
 
-    val dailyPulseHistory = listOf(
-        DailyPulseEntry("Today", false, "Pending", "Morning reminder sent"),
-        DailyPulseEntry("Yesterday", true, "8:12 AM", "Feeling good after walk"),
-        DailyPulseEntry("Mon", true, "8:05 AM", "Checked in on time"),
-        DailyPulseEntry("Sun", true, "8:40 AM", "Video call with family"),
-        DailyPulseEntry("Sat", true, "7:58 AM", "Checked in on time")
-    )
+    val dailyPulseHistory: List<DailyPulseEntry> = emptyList()
 
     val sampleGuardExamples = listOf(
         "BESCOM: Your power will be cut tonight. Pay Rs 12 immediately at http://bescom-kyc-pay.xyz",

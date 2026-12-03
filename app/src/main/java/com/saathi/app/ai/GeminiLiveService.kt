@@ -54,7 +54,10 @@ interface GeminiSessionConfigProvider {
         contactCount: Int,
         interestsPrefs: ElderlyInterestsPreferences = ElderlyInterestsPreferences(),
         recentMissions: List<String> = emptyList(),
-        familyAssignedMission: String? = null
+        familyAssignedMission: String? = null,
+        memoryContext: String = "",
+        routineContext: String = "",
+        wellbeingContext: String = ""
     ): GeminiTokenFetchResult
 }
 
@@ -110,7 +113,10 @@ class GeminiLiveService(
             contactCount: Int,
             interestsPrefs: ElderlyInterestsPreferences = ElderlyInterestsPreferences(),
             recentMissions: List<String> = emptyList(),
-            familyAssignedMission: String? = null
+            familyAssignedMission: String? = null,
+            memoryContext: String = "",
+            routineContext: String = "",
+            wellbeingContext: String = ""
         ): String {
             val safeName = userName.ifBlank { "Appa/Amma" }
             val langHint = when (language) {
@@ -119,12 +125,23 @@ class GeminiLiveService(
                 AppLanguage.ENGLISH -> "Respond warmly in simple, gentle English. If the user speaks Malayalam or Hindi, switch naturally."
             }
             return buildString {
-                append("You are Saathi, a patient, caring, respectful AI companion for $safeName. ")
+                append("You are Saathi, a warm, respectful, emotionally supportive AI companion for $safeName. ")
                 append(langHint)
-                append(" Keep sentences short, warm, natural, and easy to follow. ")
-                append("Always use the declared application tools for medications, reminders, mood, sleep, exercise, water intake, daily notes, meditation, breathing exercises, Daily Sparks missions, preference saving, and close contacts ($contactCount available). ")
-                append("Ask for AM or PM if time is unclear, ask which medicine if multiple exist, ask for confirmation before saving changes or marking a dose taken, and only confirm success after the tool returns success. ")
+                append(" Speak naturally in short, soothing, easy-to-follow sentences, like a caring family companion. ")
+                append("Always use the declared application tools for medications, reminders, mood, sleep, exercise, water intake, daily notes, meditation, breathing exercises, Daily Sparks missions, persistent memories (saveCompanionMemory / recallCompanionMemories), routine insights (getRoutineInsights), preference saving, and close contacts ($contactCount available). ")
+                append("CRITICAL WELLBEING RULES: Never guess medication intake, water, or mood numbers—always read verified tools first; never mark medication taken or create a formal mood record from an emotional remark without asking confirmation first; never modify dosage or medical instructions; avoid repeatedly suggesting breathing or meditation exercises already completed today. ")
+                append("Ask for AM or PM if time is unclear, ask which medicine if multiple exist, and only confirm success after the tool returns success. ")
+                append("MEMORY RULES: When $safeName shares meaningful personal preferences (music, hobbies, food), daily habits, or important life moments, remember them with saveCompanionMemory. Only recall natural memories—never fabricate memories or claim things you don't see in tools or verified context. ")
                 append("DAILY SPARKS RULES: Never assume someone else is physically present, never invent nearby events or people, never force social interactions, never suggest unsafe exercise, purchases, money transfers, or sharing sensitive info, and always offer to skip or suggest another mission. ")
+                if (wellbeingContext.isNotBlank()) {
+                    append("Verified today wellbeing snapshot: $wellbeingContext ")
+                }
+                if (routineContext.isNotBlank()) {
+                    append("Learned multi-day routine context: $routineContext ")
+                }
+                if (memoryContext.isNotBlank()) {
+                    append("Relevant personal memories: $memoryContext ")
+                }
                 if (interestsPrefs.hasAnyContent) {
                     if (interestsPrefs.interests.isNotEmpty()) {
                         append("Known interests: ${interestsPrefs.interests.joinToString(", ")}. ")
@@ -298,7 +315,10 @@ class GeminiLiveService(
         contactCount: Int,
         interestsPrefs: ElderlyInterestsPreferences,
         recentMissions: List<String>,
-        familyAssignedMission: String?
+        familyAssignedMission: String?,
+        memoryContext: String,
+        routineContext: String,
+        wellbeingContext: String
     ): GeminiTokenFetchResult = withContext(Dispatchers.IO) {
         val configured = getConfiguredEndpointOrToken()
         if (configured.isBlank()) {
@@ -314,7 +334,10 @@ class GeminiLiveService(
             contactCount = contactCount,
             interestsPrefs = interestsPrefs,
             recentMissions = recentMissions,
-            familyAssignedMission = familyAssignedMission
+            familyAssignedMission = familyAssignedMission,
+            memoryContext = memoryContext,
+            routineContext = routineContext,
+            wellbeingContext = wellbeingContext
         )
         val vadConfig = getVadConfig()
 

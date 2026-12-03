@@ -166,7 +166,9 @@ private class FakeWellbeingCloudGateway(
         dateIso: String,
         waterGlassesToday: Int,
         breathingMinutesToday: Int,
-        meditationMinutesToday: Int
+        meditationMinutesToday: Int,
+        breathingSessionsToday: Int,
+        meditationSessionsToday: Int
     ): Boolean = isOnline
 }
 
@@ -234,6 +236,8 @@ class SaathiCompanionToolTest {
         val scheduler = FakeReminderScheduler()
         val localStore = FakeWellbeingLocalStore()
         val vm = createVm(localStore = localStore, scheduler = scheduler)
+        vm.addMedication("Morning Blood Pressure Tablet", "1 tablet", "8:00 AM", "After breakfast")
+        vm.addMedication("Vitamin D3", "1 capsule", "1:00 PM", "After lunch")
         val tools = createHandler(vm).buildClientTools()
 
         // Ambiguous time "5:30" must ask AM vs PM
@@ -305,6 +309,8 @@ class SaathiCompanionToolTest {
     @Test
     fun test2AndTest3_medicationStatusAndConfirmedTakenOrSkip() = runBlocking {
         val vm = createVm()
+        vm.addMedication("Morning Blood Pressure Tablet", "1 tablet", "8:00 AM", "After breakfast")
+        vm.addMedication("Vitamin D3", "1 capsule", "1:00 PM", "After lunch")
         val tools = createHandler(vm).buildClientTools()
 
         val status = tools["getTodaysMedicationStatus"]!!.execute(emptyMap())
@@ -435,6 +441,7 @@ class SaathiCompanionToolTest {
     fun test6_multilingualTimeParsingAndOfflineWorkflowsEnMlHi() = runBlocking {
         val scheduler = FakeReminderScheduler()
         val vm = createVm(scheduler = scheduler)
+        vm.addMedication("Morning Blood Pressure Tablet", "1 tablet", "8:00 AM", "After breakfast")
         val handler = createHandler(vm)
 
         // Multilingual natural time parsing (Malayalam evening, Hindi morning, ambiguous English)
