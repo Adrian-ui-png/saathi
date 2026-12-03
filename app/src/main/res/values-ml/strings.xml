@@ -43,6 +43,11 @@
 
     <!-- Elderly Home -->
     <string name="home_good_morning">സുപ്രഭാതം!</string>
+    <string name="home_good_afternoon">ശുഭ മദ്ധ്യാഹ്നം!</string>
+    <string name="home_good_evening">ശുഭ സന്ധ്യ!</string>
+    <string name="home_good_night">ശുഭ രാത്രി!</string>
+    <string name="settings_shake_sos">കുലുക്കി SOS തുടങ്ങുക</string>
+    <string name="settings_shake_sos_desc">SOS കൗണ്ട്ഡൗൺ തുടങ്ങാൻ ഫോൺ ശക്തമായി കുലുക്കുക</string>
     <string name="home_sos">SOS</string>
     <string name="home_sos_active">SOS സജീവം</string>
     <string name="home_sos_tap_status">തത്സമയ അലർട്ട് നില കാണാൻ ടാപ്പ് ചെയ്യുക</string>

@@ -28,6 +28,8 @@ interface SaathiPreferencesGateway {
     suspend fun saveConfig(config: RemoteElderlyConfig)
     val homeWallpaperUriFlow: Flow<String?> get() = flowOf(null)
     suspend fun saveHomeWallpaperUri(uri: String?) {}
+    val shakeToSosEnabledFlow: Flow<Boolean> get() = flowOf(true)
+    suspend fun saveShakeToSosEnabled(enabled: Boolean) {}
 }
 
 class DataStoreSaathiPreferences(
@@ -67,6 +69,7 @@ class DataStoreSaathiPreferences(
         val INTERESTS_UPDATED_AT_MILLIS = longPreferencesKey("interests_updated_at_millis")
         val INTERESTS_UPDATED_BY_ROLE = stringPreferencesKey("interests_updated_by_role")
         val HOME_WALLPAPER_URI = stringPreferencesKey("elderly_home_wallpaper_uri")
+        val SHAKE_TO_SOS_ENABLED = booleanPreferencesKey("shake_to_sos_enabled")
     }
 
     private fun decodeDelimitedList(raw: String?): List<String> =
@@ -189,6 +192,17 @@ class DataStoreSaathiPreferences(
             } else {
                 prefs[Keys.HOME_WALLPAPER_URI] = uri
             }
+        }
+    }
+
+    override val shakeToSosEnabledFlow: Flow<Boolean> =
+        context.saathiConfigDataStore.data.map { prefs ->
+            prefs[Keys.SHAKE_TO_SOS_ENABLED] ?: true
+        }
+
+    override suspend fun saveShakeToSosEnabled(enabled: Boolean) {
+        context.saathiConfigDataStore.edit { prefs ->
+            prefs[Keys.SHAKE_TO_SOS_ENABLED] = enabled
         }
     }
 }

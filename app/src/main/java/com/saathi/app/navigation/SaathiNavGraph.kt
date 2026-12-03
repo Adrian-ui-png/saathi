@@ -28,13 +28,16 @@ import com.saathi.app.i18n.withLanguage
 import com.saathi.app.launcher.LauncherHelper
 import com.saathi.app.model.ElderlyTextSize
 import com.saathi.app.model.SeniorTab
+import com.saathi.app.model.SosPhase
 import com.saathi.app.model.UserRole
+import com.saathi.app.sos.ShakeSosSensorMonitor
 import com.saathi.app.state.SaathiViewModel
 import com.saathi.app.wellbeing.WellbeingScreen
 import com.saathi.app.ui.screens.CloseContactsScreen
 import com.saathi.app.ui.screens.DigitalGuardScreen
 import com.saathi.app.ui.screens.ElderlyHomeScreen
 import com.saathi.app.ui.screens.EmergencyStatusScreen
+import com.saathi.app.ui.screens.SosCountdownDialog
 import com.saathi.app.ui.screens.FamilyDashboardScreen
 import com.saathi.app.ui.screens.InterestsPreferencesScreen
 import com.saathi.app.ui.screens.LoginScreen
@@ -149,6 +152,14 @@ fun SaathiNavGraph(
         } else {
             uiState.remoteConfig.textSize
         }
+
+        val isSeniorShakeEligible = uiState.selectedRole == UserRole.SENIOR &&
+            uiState.shakeToSosEnabled &&
+            uiState.sosPhase == SosPhase.IDLE
+        ShakeSosSensorMonitor(
+            enabled = isSeniorShakeEligible,
+            onShakeDetected = saathiViewModel::startSosCountdown
+        )
 
         SaathiTheme(
             textSize = effectiveTextSize,
@@ -301,6 +312,7 @@ fun SaathiNavGraph(
                         onToggleAutoCheckLinks = { saathiViewModel.toggleAutoCheckLinks(UserRole.SENIOR) },
                         onToggleDailyReminder = { saathiViewModel.toggleDailyReminder(UserRole.SENIOR) },
                         onToggleLocationSharing = { saathiViewModel.toggleLocationSharing(UserRole.SENIOR) },
+                        onToggleShakeToSos = saathiViewModel::toggleShakeToSos,
                         onGeneratePairingCode = saathiViewModel::generateNewPairingCode,
                         onRespondToPairingRequest = saathiViewModel::respondToPairingRequest,
                         onRevokeFamilyMember = saathiViewModel::revokeLinkedFamilyMember,
@@ -625,6 +637,14 @@ fun SaathiNavGraph(
                         onBackClick = { navController.popBackStack() }
                     )
                 }
+            }
+
+            if (uiState.sosPhase == SosPhase.COUNTDOWN) {
+                SosCountdownDialog(
+                    secondsRemaining = uiState.sosCountdownSeconds,
+                    contactsCount = uiState.closeContacts.size,
+                    onCancelClick = saathiViewModel::cancelSosCountdown
+                )
             }
         }
     }

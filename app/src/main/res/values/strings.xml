@@ -43,6 +43,11 @@
 
     <!-- Elderly Home -->
     <string name="home_good_morning">Good Morning!</string>
+    <string name="home_good_afternoon">Good Afternoon!</string>
+    <string name="home_good_evening">Good Evening!</string>
+    <string name="home_good_night">Good Night!</string>
+    <string name="settings_shake_sos">Shake Phone for SOS</string>
+    <string name="settings_shake_sos_desc">Shake phone firmly 3 times to start SOS countdown</string>
     <string name="home_sos">SOS</string>
     <string name="home_sos_active">SOS ACTIVE</string>
     <string name="home_sos_tap_status">Tap to view live alert status</string>

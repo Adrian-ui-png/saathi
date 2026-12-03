@@ -223,6 +223,7 @@ data class SaathiUiState(
     val missionConfirmationMessage: String? = null,
     // Elderly Home Screen Custom Wallpaper (local-only, persisted in DataStore)
     val homeWallpaperUri: String? = null,
+    val shakeToSosEnabled: Boolean = true,
     // Companion Persistent Memory, Routine Intelligence, Privacy & Family Reports
     val companionMemories: List<SaathiMemoryItem> = emptyList(),
     val privacySharingSettings: PrivacySharingSettings = PrivacySharingSettings(),
@@ -404,6 +405,11 @@ class SaathiViewModel(
             scope.launch {
                 gateway.homeWallpaperUriFlow.collect { savedWallpaperUri ->
                     _uiState.update { it.copy(homeWallpaperUri = savedWallpaperUri) }
+                }
+            }
+            scope.launch {
+                gateway.shakeToSosEnabledFlow.collect { enabled ->
+                    _uiState.update { it.copy(shakeToSosEnabled = enabled) }
                 }
             }
         }
@@ -2252,6 +2258,14 @@ class SaathiViewModel(
     }
 
     // --- SOS Emergency System ---
+
+    fun toggleShakeToSos() {
+        val next = !_uiState.value.shakeToSosEnabled
+        _uiState.update { it.copy(shakeToSosEnabled = next) }
+        scope.launch {
+            prefsGateway?.saveShakeToSosEnabled(next)
+        }
+    }
 
     fun startSosCountdown() {
         val currentState = _uiState.value

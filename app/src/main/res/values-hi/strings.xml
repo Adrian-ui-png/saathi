@@ -43,6 +43,11 @@
 
     <!-- Elderly Home -->
     <string name="home_good_morning">सुप्रभात!</string>
+    <string name="home_good_afternoon">शुभ दोपहर!</string>
+    <string name="home_good_evening">शुभ संध्या!</string>
+    <string name="home_good_night">शुभ रात्रि!</string>
+    <string name="settings_shake_sos">फोन हिलाकर SOS शुरू करें</string>
+    <string name="settings_shake_sos_desc">SOS काउंटडाउन शुरू करने के लिए फोन को ज़ोर से हिलाएं</string>
     <string name="home_sos">SOS</string>
     <string name="home_sos_active">SOS सक्रिय</string>
     <string name="home_sos_tap_status">लाइव अलर्ट स्थिति देखने के लिए टैप करें</string>

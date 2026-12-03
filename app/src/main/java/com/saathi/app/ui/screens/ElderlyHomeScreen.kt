@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.HomeWork
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
@@ -78,8 +79,10 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -119,6 +122,8 @@ import com.saathi.app.model.FamilyTaskStatus
 import com.saathi.app.model.HomeShortcutOption
 import com.saathi.app.model.SeniorTab
 import com.saathi.app.model.SosPhase
+import com.saathi.app.model.TimeGreetingPeriod
+import com.saathi.app.model.TimeGreetingSelector
 import com.saathi.app.state.SaathiUiState
 import com.saathi.app.ui.components.ContactAvatarCircle
 import com.saathi.app.ui.components.SaathiSurfaceCard
@@ -149,8 +154,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,6 +189,7 @@ fun ElderlyHomeScreen(
     onToggleAutoCheckLinks: () -> Unit,
     onToggleDailyReminder: () -> Unit,
     onToggleLocationSharing: () -> Unit,
+    onToggleShakeToSos: () -> Unit = {},
     onGeneratePairingCode: () -> Unit = {},
     onRespondToPairingRequest: (String, Boolean) -> Unit = { _, _ -> },
     onRevokeFamilyMember: (String) -> Unit = {},
@@ -410,6 +419,7 @@ fun ElderlyHomeScreen(
                         onToggleAutoCheckLinks = onToggleAutoCheckLinks,
                         onToggleDailyReminder = onToggleDailyReminder,
                         onToggleLocationSharing = onToggleLocationSharing,
+                        onToggleShakeToSos = onToggleShakeToSos,
                         onGeneratePairingCode = onGeneratePairingCode,
                         onRespondToPairingRequest = onRespondToPairingRequest,
                         onRevokeFamilyMember = onRevokeFamilyMember,
@@ -514,14 +524,6 @@ fun ElderlyHomeScreen(
                     )
                 }
             }
-        )
-    }
-
-    if (state.sosPhase == SosPhase.COUNTDOWN) {
-        SosCountdownDialog(
-            secondsRemaining = state.sosCountdownSeconds,
-            contactsCount = state.closeContacts.size,
-            onCancelClick = onCancelSosCountdown
         )
     }
 
@@ -635,6 +637,40 @@ private fun SeniorHomeTabContent(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Greeting + Daily Inspirational Quote: left-aligned directly over the wallpaper (no surrounding box)
+        var currentHour by remember { mutableIntStateOf(LocalTime.now().hour) }
+        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        DisposableEffect(lifecycleOwner) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                    currentHour = LocalTime.now().hour
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+        LaunchedEffect(Unit) {
+            while (true) {
+                currentHour = LocalTime.now().hour
+                delay(30_000L)
+            }
+        }
+        val greetingPeriod = TimeGreetingSelector.periodForHour(currentHour)
+        val greetingRes = when (greetingPeriod) {
+            TimeGreetingPeriod.MORNING -> R.string.home_good_morning
+            TimeGreetingPeriod.AFTERNOON -> R.string.home_good_afternoon
+            TimeGreetingPeriod.EVENING -> R.string.home_good_evening
+            TimeGreetingPeriod.NIGHT -> R.string.home_good_night
+        }
+        val greetingIcon = when (greetingPeriod) {
+            TimeGreetingPeriod.MORNING, TimeGreetingPeriod.AFTERNOON -> Icons.Rounded.WbSunny
+            TimeGreetingPeriod.EVENING, TimeGreetingPeriod.NIGHT -> Icons.Rounded.NightsStay
+        }
+        val greetingIconTint = when (greetingPeriod) {
+            TimeGreetingPeriod.MORNING, TimeGreetingPeriod.AFTERNOON -> SunGold
+            TimeGreetingPeriod.EVENING -> WarmAmberAccent
+            TimeGreetingPeriod.NIGHT -> LightBlueAccent
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -648,14 +684,14 @@ private fun SeniorHomeTabContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.WbSunny,
+                    imageVector = greetingIcon,
                     contentDescription = null,
-                    tint = SunGold,
+                    tint = greetingIconTint,
                     modifier = Modifier.size(30.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = stringResource(R.string.home_good_morning),
+                    text = stringResource(greetingRes),
                     style = MaterialTheme.typography.headlineLarge.copy(
                         color = headerTextColor,
                         fontWeight = FontWeight.Bold,
@@ -805,7 +841,7 @@ private fun SeniorHomeTabContent(
             onSkipTask = { taskId -> onUpdateMissionStatus(taskId, FamilyTaskStatus.SKIPPED) }
         )
 
-        // Row 1: Call Family + My Contacts (always accessible, respecting remote shortcuts)
+        // Row 1: Call Family + Live Digital Clock (Contacts remain directly accessible in the bottom dock)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -823,17 +859,12 @@ private fun SeniorHomeTabContent(
                         .fillMaxHeight()
                 )
             }
-            if (HomeShortcutOption.MY_CONTACTS in enabled) {
-                CenteredActionSquareCard(
-                    title = stringResource(R.string.home_my_contacts),
-                    icon = Icons.Rounded.Groups,
-                    hasWallpaper = hasWallpaper,
-                    onClick = onOpenCloseContacts,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-            }
+            DigitalClockSquareCard(
+                hasWallpaper = hasWallpaper,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
         }
 
         // Row 2: My Apps + Talk to Saathi (hidden automatically if simplifiedMode or disabled remotely)
@@ -1227,6 +1258,116 @@ private fun CenteredActionSquareCard(
 }
 
 @Composable
+private fun DigitalClockSquareCard(
+    hasWallpaper: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                now = ZonedDateTime.now()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val current = ZonedDateTime.now()
+            now = current
+            val msToNextMinuteOrSecond = 1_000L - (current.nano / 1_000_000L)
+            delay(msToNextMinuteOrSecond.coerceIn(200L, 1_000L))
+        }
+    }
+
+    val locale = Locale.getDefault()
+    val timeText = remember(now.hour, now.minute, locale) {
+        now.format(DateTimeFormatter.ofPattern("h:mm", locale))
+    }
+    val amPmText = remember(now.hour, locale) {
+        now.format(DateTimeFormatter.ofPattern("a", locale)).uppercase(locale)
+    }
+    val secondsText = remember(now.second, locale) {
+        String.format(locale, ":%02d", now.second)
+    }
+    val dateText = remember(now.toLocalDate(), locale) {
+        now.format(DateTimeFormatter.ofPattern("EEE, d MMM", locale))
+    }
+
+    SaathiSurfaceCard(
+        backgroundBrush = glassBackgroundBrush(hasWallpaper, CardWhite),
+        borderBrush = glassBorderBrush(hasWallpaper),
+        elevation = 0.dp,
+        cornerRadius = 24.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp),
+        modifier = modifier.heightIn(min = 148.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = timeText,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 32.sp,
+                        lineHeight = 36.sp,
+                        color = DeepTeal,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum"
+                    )
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Column(
+                    modifier = Modifier.padding(bottom = 3.dp),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    Text(
+                        text = amPmText,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = DeepTeal,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    )
+                    Text(
+                        text = secondsText,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = TextSecondary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        )
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = dateText,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                ),
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
 private fun SeniorContactsTabContent(
     contacts: List<CloseContact>,
     onOpenCloseContacts: () -> Unit,
@@ -1370,6 +1511,7 @@ private fun SeniorSettingsTabContent(
     onToggleAutoCheckLinks: () -> Unit,
     onToggleDailyReminder: () -> Unit,
     onToggleLocationSharing: () -> Unit,
+    onToggleShakeToSos: () -> Unit,
     onGeneratePairingCode: () -> Unit,
     onRespondToPairingRequest: (String, Boolean) -> Unit,
     onRevokeFamilyMember: (String) -> Unit,
@@ -1689,6 +1831,12 @@ private fun SeniorSettingsTabContent(
             description = stringResource(R.string.settings_location_sharing_desc),
             checked = cfg.locationSharingEnabled,
             onToggle = onToggleLocationSharing
+        )
+        SeniorToggleCard(
+            title = stringResource(R.string.settings_shake_sos),
+            description = stringResource(R.string.settings_shake_sos_desc),
+            checked = state.shakeToSosEnabled,
+            onToggle = onToggleShakeToSos
         )
 
         SaathiSurfaceCard(
